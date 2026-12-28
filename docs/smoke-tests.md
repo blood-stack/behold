@@ -44,3 +44,15 @@ termios before and after each session.
 **Expected** Both Blood versions pass the core suite. CLI, terminal and
 banger checks pass. A missing clone prints a skip notice. Benchmarks emit
 one JSON document on stdout and progress on stderr.
+
+## Verify a release download
+
+**Action** Download the Linux archive and SHA256SUMS from the same GitHub
+release, verify the checksum and extract the archive as described in the
+release notes. Build the matching source with the same Blood toolchain.
+From the repository root run `scripts/verify-release PATH_TO_EXTRACTED_BEHOLD`
+with the path to the extracted executable.
+
+**Expected** A byte-for-byte match prints the local version and exits zero.
+A mismatch exits nonzero before running either binary. Different toolchain
+builds can produce different bytes, so compare the published checksum first.

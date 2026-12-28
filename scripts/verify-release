@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Compare the extracted release against this checkout's release build.
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo 'Usage: scripts/verify-release PATH_TO_EXTRACTED_BEHOLD' >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+cmp "$root/target/behold" "$1"
+"$root/target/behold" --version

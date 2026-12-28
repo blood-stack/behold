@@ -44,3 +44,17 @@ intact. There is no project license or live demo to advertise.
   succeeded. An isolated install printed behold 0.1.0 and matched the
   benchmarked executable byte for byte. The final delivery checks compare
   the published tag, download, rendered README and Blink audit.
+
+## Publication checks
+
+- [x] GitHub main and the v0.1.0 tag both resolved to 19718e4 at publication.
+  The release is public. SHA256SUMS verified the downloaded archive, and
+  scripts/verify-release confirmed its executable matches the local build.
+  The follow-up only adds verification instructions, the comparison helper
+  and its incident record. Keep v0.1.0 at its original commit.
+- [x] Chrome showed both README captures and the Linux release. The three
+  hosted PNGs and README matched the committed files. The final About is
+  “Preview code by line or byte. Pipe files unchanged. Built in Blood.”
+  Blink saw the updated text and GitHub's generated 1200×600 PNG. Four
+  platforms may shorten the generated title. The proposed 1280×640 card
+  still requires a signed-in upload in GitHub Settings.
