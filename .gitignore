@@ -1,0 +1,4 @@
+.worktrees/
+target/
+.blood/
+__pycache__/
