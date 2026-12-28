@@ -1,0 +1,6 @@
+namespace beholdcore
+
+pub fn bounded_end(start: u64, budget: u64, limit: u64) -> u64 {
+    if start >= limit || budget >= limit - start { return limit }
+    start + budget
+}

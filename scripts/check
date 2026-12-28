@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export BLOOD_CC="${BLOOD_CC:-$PWD/scripts/cc}"
+scripts/build --deps
+blood check core app
+blood lint core app
+blood test core app
+old=$(mktemp -d "$PWD/target/check.XXXXXX")
+trap 'rm -rf "$old"' EXIT
+cp -r core "$old/"
+echo 'Workspace { toolchain: "0.0.22", members: ["core"] }' > "$old/workspace.blood"
+(cd "$old" && BLOOD_TOOLCHAIN=0.0.22 blood test core)
+scripts/build

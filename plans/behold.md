@@ -31,10 +31,10 @@ Supporting the `bat` command alone will miss most previews.
 
 Complete these gates before generating executable feature cards.
 
-- [ ] **G1 — Compatibility.** Initialize the repository, save `plans/behold.md`, pin the app toolchain and compile a minimal shared core under both installed versions. Record compiler output, source revisions and compatibility findings in `docs/toolchain-notes.md`.
-- [ ] **G2 — API verification.** Compile small probes for `tui.Runtime`, `tui.TestApp`, terminal lifecycle, resize, bounded stdin, positional reads, broken pipes, mapping and byte scanning. Verify dependency locking and clean-checkout builds. Record working signatures in `docs/blood-apis.md`.
-- [ ] **G3 — Corpus.** Implement deterministic fixture generation with fixed seeds, exact byte sizes, line counts and hashes. Include every requested language sample and adversarial case. Record tool versions and methodology in `docs/bench-spec.md`.
-- [ ] **G4 — Performance.** Measure release startup, first output byte, highlighted prefix completion and first interactive frame. Compare equivalent operations against the installed rivals. Record raw samples, phase timings and bottlenecks.
+- [x] **G1 — Compatibility.** Initialize the repository, save `plans/behold.md`, pin the app toolchain and compile a minimal shared core under both installed versions. Record compiler output, source revisions and compatibility findings in `docs/toolchain-notes.md`.
+- [x] **G2 — API verification.** Compile small probes for `tui.Runtime`, `tui.TestApp`, terminal lifecycle, resize, bounded stdin, positional reads, broken pipes, mapping and byte scanning. Verify dependency locking and clean-checkout builds. Record working signatures in `docs/blood-apis.md`.
+- [x] **G3 — Corpus.** Implement deterministic fixture generation with fixed seeds, exact byte sizes, line counts and hashes. Include every requested language sample and adversarial case. Record tool versions and methodology in `docs/bench-spec.md`.
+- [x] **G4 — Performance.** Measure release startup, first output byte, highlighted prefix completion and first interactive frame. Compare equivalent operations against the installed rivals. Record raw samples, phase timings and bottlenecks.
 
 Use buffered positional reads initially. Blood `0.0.25` exposes `std.sys.Stdio.write_out_no_sigpipe` and `std.sys.Fs.mmap_ro_fd`. Validate both experimentally before relying on them.
 
@@ -138,7 +138,7 @@ The first uncached jump may require scanning earlier content to establish lexer 
 ## Implementation record
 
 - [x] Initialize empty main. Preserve all sibling changes, including banger's README, installer and workspace.
-- [ ] Scaffold and prove G1–G4 before feature work.
+- [x] Scaffold and prove G1–G4 before feature work.
 - [ ] Buffer and sanitization, syntax, search.
 - [ ] Pager state, CLI streaming and interactive terminal.
 - [ ] Check banger in a disposable copy. Measure and install the release.
@@ -147,3 +147,18 @@ Run scripts/check and scripts/bench --json from a fresh checkout, then follow do
 One low-effort worker was requested after approval. Serialize worker assignments,
 verify the combined result in main and keep the same acceptance thresholds.
 Rollback by reverting the corresponding commits and restoring the previous installed binary.
+
+### Scaffold evidence
+
+The initial commit was 205e22e. See docs/toolchain-notes.md, docs/blood-apis.md
+and docs/bench-spec.md. scripts/check returned 0 with 12 tests on 0.0.25,
+8 on 0.0.22, zero lint findings and a release build. The clean-copy check
+passed. Both Python test drivers initially reported missing executables.
+python3 tests/corpus.py and python3 tests/bench.py --baseline then returned
+0. bench/day0.json holds the eleven raw samples. Reproduce that baseline
+only at the scaffold revision by copying target/behold to target/day0/behold.
+The day-zero executable handles trusted benchmark inputs only. Do not install it.
+
+The separate metaprompt was unavailable. Follow the approved behavior,
+banger argument families and representative language fixtures. The user
+declined to provide an additional list. Document shipped options and gaps.

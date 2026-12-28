@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export BLOOD_CC="${BLOOD_CC:-$PWD/scripts/cc}"
+mkdir -p target
+rev=427981f4d5a53da52eaa1f70b75170bd23c2de46
+if [[ $(cat pkg/.rev 2>/dev/null || :) != "$rev" ]]; then
+    src=${BLOOD_SOURCE:-$HOME/coding/blood/official/blood-code}
+    if ! git -C "$src" cat-file -e "$rev^{commit}" 2>/dev/null; then
+        src=target/blood-src
+        git clone -q --depth 1 -b v0.0.25 https://github.com/anomalyco/blood.git "$src"
+    fi
+    git -C "$src" archive "$rev" pkg/{tui,terminal,ansi,ui/tokens,ui/doc,fuzzy} | tar x
+    echo "$rev" > pkg/.rev
+fi
+if [[ ${1:-} == --deps ]]; then exit 0; fi
+blood build app --release -o target/behold

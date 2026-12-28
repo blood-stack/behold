@@ -1,0 +1,10 @@
+namespace beholdcore
+
+test "empty budget" { assert bounded_end(0, 0, 10) == 0 }
+test "empty source" { assert bounded_end(0, 10, 0) == 0 }
+test "beyond EOF" { assert bounded_end(12, 1, 10) == 10 }
+test "at EOF" { assert bounded_end(10, 1, 10) == 10 }
+test "partial slice" { assert bounded_end(3, 2, 10) == 5 }
+test "last slice" { assert bounded_end(9, 2, 10) == 10 }
+test "overflow saturates at EOF" { assert bounded_end(2, 18446744073709551615u64, 99) == 99 }
+test "large offset" { assert bounded_end(4294967296, 3, 4294967300) == 4294967299 }

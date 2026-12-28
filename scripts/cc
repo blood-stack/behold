@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+for c in "${BEHOLD_CLANG:-}" clang-19 clang-20 clang-21 clang; do
+    if command -v "$c" >/dev/null 2>&1; then exec "$c" "$@"; fi
+done
+echo 'Install clang-19 and lld-19 or set BEHOLD_CLANG.' >&2
+exit 127

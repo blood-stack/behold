@@ -1,0 +1,552 @@
+{
+  "versions": {
+    "bat": "bat 0.23.0 (871abd2)",
+    "batcat": "bat 0.24.0",
+    "less": "less 590 (GNU regular expressions)",
+    "cat": "cat (GNU coreutils) 9.4",
+    "tmux": "tmux 3.4"
+  },
+  "frame": {
+    "behold": [
+      {
+        "ms": 17.1341,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 24.7544,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 14.7115,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 20.2265,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 22.0881,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 17.0624,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 16.9888,
+        "rss_kib": 1908,
+        "rchar": 69684
+      },
+      {
+        "ms": 17.892,
+        "rss_kib": 1904,
+        "rchar": 69684
+      },
+      {
+        "ms": 20.6779,
+        "rss_kib": 1904,
+        "rchar": 69684
+      },
+      {
+        "ms": 21.2532,
+        "rss_kib": 1912,
+        "rchar": 69684
+      },
+      {
+        "ms": 17.1688,
+        "rss_kib": 1912,
+        "rchar": 69684
+      }
+    ],
+    "less": [
+      {
+        "ms": 22.9493,
+        "rss_kib": 2560,
+        "rchar": 19826
+      },
+      {
+        "ms": 26.2984,
+        "rss_kib": 2564,
+        "rchar": 19826
+      },
+      {
+        "ms": 28.1192,
+        "rss_kib": 2552,
+        "rchar": 19826
+      },
+      {
+        "ms": 22.8247,
+        "rss_kib": 2560,
+        "rchar": 19826
+      },
+      {
+        "ms": 25.2719,
+        "rss_kib": 2560,
+        "rchar": 19826
+      },
+      {
+        "ms": 22.4592,
+        "rss_kib": 2556,
+        "rchar": 19826
+      },
+      {
+        "ms": 27.4739,
+        "rss_kib": 2564,
+        "rchar": 19826
+      },
+      {
+        "ms": 26.7724,
+        "rss_kib": 2564,
+        "rchar": 19826
+      },
+      {
+        "ms": 18.9878,
+        "rss_kib": 2556,
+        "rchar": 19826
+      },
+      {
+        "ms": 18.4605,
+        "rss_kib": 2560,
+        "rchar": 19826
+      },
+      {
+        "ms": 23.3587,
+        "rss_kib": 2560,
+        "rchar": 19826
+      }
+    ]
+  },
+  "small_frame": {},
+  "interactive": {
+    "behold": {},
+    "less": {}
+  },
+  "size": {
+    "behold": {
+      "bytes": 240032,
+      "stripped_bytes": 240032
+    },
+    "bat": {
+      "bytes": 5467224,
+      "stripped_bytes": 5467224
+    },
+    "batcat": {
+      "bytes": 5289400,
+      "stripped_bytes": 5289400
+    },
+    "cat": {
+      "bytes": 39384,
+      "stripped_bytes": 39384
+    },
+    "less": {
+      "bytes": 194952,
+      "stripped_bytes": 194952
+    }
+  },
+  "stream": {
+    "cat": [
+      {
+        "ms": 3.0651,
+        "first_ms": 1.3468,
+        "bytes": 1048576,
+        "mib_s": 326.25,
+        "rss_kib": 1792
+      },
+      {
+        "ms": 2.8669,
+        "first_ms": 1.2178,
+        "bytes": 1048576,
+        "mib_s": 348.81,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 2.3961,
+        "first_ms": 1.5201,
+        "bytes": 1048576,
+        "mib_s": 417.34,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.0058,
+        "first_ms": 1.3483,
+        "bytes": 1048576,
+        "mib_s": 332.69,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 2.8417,
+        "first_ms": 1.1729,
+        "bytes": 1048576,
+        "mib_s": 351.9,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 2.7524,
+        "first_ms": 1.1638,
+        "bytes": 1048576,
+        "mib_s": 363.32,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.0449,
+        "first_ms": 1.1961,
+        "bytes": 1048576,
+        "mib_s": 328.42,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.3359,
+        "first_ms": 1.4663,
+        "bytes": 1048576,
+        "mib_s": 299.77,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.7483,
+        "first_ms": 1.5456,
+        "bytes": 1048576,
+        "mib_s": 266.79,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.6192,
+        "first_ms": 1.8303,
+        "bytes": 1048576,
+        "mib_s": 276.3,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 3.5902,
+        "first_ms": 1.7255,
+        "bytes": 1048576,
+        "mib_s": 278.54,
+        "rss_kib": 1920
+      }
+    ],
+    "behold": [
+      {
+        "ms": 1.6339,
+        "first_ms": 0.8413,
+        "bytes": 1048576,
+        "mib_s": 612.03,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.6336,
+        "first_ms": 0.9502,
+        "bytes": 1048576,
+        "mib_s": 612.14,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.5512,
+        "first_ms": 0.9149,
+        "bytes": 1048576,
+        "mib_s": 644.66,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.6042,
+        "first_ms": 1.0026,
+        "bytes": 1048576,
+        "mib_s": 623.36,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.8126,
+        "first_ms": 0.8363,
+        "bytes": 1048576,
+        "mib_s": 551.69,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.8439,
+        "first_ms": 1.1126,
+        "bytes": 1048576,
+        "mib_s": 542.33,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 2.219,
+        "first_ms": 1.1654,
+        "bytes": 1048576,
+        "mib_s": 450.65,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.4414,
+        "first_ms": 0.8104,
+        "bytes": 1048576,
+        "mib_s": 693.77,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.2992,
+        "first_ms": 0.7776,
+        "bytes": 1048576,
+        "mib_s": 769.7,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.2813,
+        "first_ms": 0.7562,
+        "bytes": 1048576,
+        "mib_s": 780.46,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 1.3679,
+        "first_ms": 0.8353,
+        "bytes": 1048576,
+        "mib_s": 731.05,
+        "rss_kib": 1920
+      }
+    ]
+  },
+  "prefix": {
+    "bat": [
+      {
+        "ms": 10.7009,
+        "first_ms": 9.8714,
+        "bytes": 18180,
+        "mib_s": 1.62,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 12.1397,
+        "first_ms": 8.4486,
+        "bytes": 18180,
+        "mib_s": 1.43,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 12.4456,
+        "first_ms": 8.1427,
+        "bytes": 18180,
+        "mib_s": 1.39,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 11.8453,
+        "first_ms": 7.7486,
+        "bytes": 18180,
+        "mib_s": 1.46,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 10.4146,
+        "first_ms": 7.2409,
+        "bytes": 18180,
+        "mib_s": 1.66,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 12.676,
+        "first_ms": 8.7723,
+        "bytes": 18180,
+        "mib_s": 1.37,
+        "rss_kib": 8704
+      },
+      {
+        "ms": 12.9355,
+        "first_ms": 8.4104,
+        "bytes": 18180,
+        "mib_s": 1.34,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 11.3201,
+        "first_ms": 7.3919,
+        "bytes": 18180,
+        "mib_s": 1.53,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 11.9361,
+        "first_ms": 8.4862,
+        "bytes": 18180,
+        "mib_s": 1.45,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 12.9204,
+        "first_ms": 8.5475,
+        "bytes": 18180,
+        "mib_s": 1.34,
+        "rss_kib": 8832
+      },
+      {
+        "ms": 12.2169,
+        "first_ms": 7.8509,
+        "bytes": 18180,
+        "mib_s": 1.42,
+        "rss_kib": 8832
+      }
+    ],
+    "batcat": [
+      {
+        "ms": 17.5366,
+        "first_ms": 12.4226,
+        "bytes": 18180,
+        "mib_s": 0.99,
+        "rss_kib": 12032
+      },
+      {
+        "ms": 16.3569,
+        "first_ms": 10.9826,
+        "bytes": 18180,
+        "mib_s": 1.06,
+        "rss_kib": 12160
+      },
+      {
+        "ms": 18.0279,
+        "first_ms": 12.3391,
+        "bytes": 18180,
+        "mib_s": 0.96,
+        "rss_kib": 12032
+      },
+      {
+        "ms": 17.5274,
+        "first_ms": 12.3908,
+        "bytes": 18180,
+        "mib_s": 0.99,
+        "rss_kib": 11904
+      },
+      {
+        "ms": 17.2777,
+        "first_ms": 11.9924,
+        "bytes": 18180,
+        "mib_s": 1.0,
+        "rss_kib": 12160
+      },
+      {
+        "ms": 16.2795,
+        "first_ms": 12.1913,
+        "bytes": 18180,
+        "mib_s": 1.07,
+        "rss_kib": 11904
+      },
+      {
+        "ms": 26.064,
+        "first_ms": 19.658,
+        "bytes": 18180,
+        "mib_s": 0.67,
+        "rss_kib": 12032
+      },
+      {
+        "ms": 17.7465,
+        "first_ms": 12.6588,
+        "bytes": 18180,
+        "mib_s": 0.98,
+        "rss_kib": 12032
+      },
+      {
+        "ms": 22.2544,
+        "first_ms": 14.5623,
+        "bytes": 18180,
+        "mib_s": 0.78,
+        "rss_kib": 12160
+      },
+      {
+        "ms": 19.1873,
+        "first_ms": 12.8641,
+        "bytes": 18180,
+        "mib_s": 0.9,
+        "rss_kib": 12032
+      },
+      {
+        "ms": 18.4487,
+        "first_ms": 12.8374,
+        "bytes": 18180,
+        "mib_s": 0.94,
+        "rss_kib": 12032
+      }
+    ],
+    "behold": [
+      {
+        "ms": 1.2107,
+        "first_ms": 1.1022,
+        "bytes": 3285,
+        "mib_s": 2.59,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.9687,
+        "first_ms": 0.8695,
+        "bytes": 3285,
+        "mib_s": 3.23,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.8978,
+        "first_ms": 0.8028,
+        "bytes": 3285,
+        "mib_s": 3.49,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.8536,
+        "first_ms": 0.7647,
+        "bytes": 3285,
+        "mib_s": 3.67,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.8553,
+        "first_ms": 0.7477,
+        "bytes": 3285,
+        "mib_s": 3.66,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.8493,
+        "first_ms": 0.7382,
+        "bytes": 3285,
+        "mib_s": 3.69,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.7834,
+        "first_ms": 0.691,
+        "bytes": 3285,
+        "mib_s": 4.0,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.8113,
+        "first_ms": 0.7188,
+        "bytes": 3285,
+        "mib_s": 3.86,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.7524,
+        "first_ms": 0.6617,
+        "bytes": 3285,
+        "mib_s": 4.16,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.7259,
+        "first_ms": 0.6369,
+        "bytes": 3285,
+        "mib_s": 4.32,
+        "rss_kib": 1920
+      },
+      {
+        "ms": 0.7178,
+        "first_ms": 0.6276,
+        "bytes": 3285,
+        "mib_s": 4.36,
+        "rss_kib": 1920
+      }
+    ]
+  },
+  "blood_lines": 72
+}

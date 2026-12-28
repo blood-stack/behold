@@ -1,0 +1,35 @@
+namespace behold
+
+test "runtime and harness resize and decode input" {
+    let app = tui.TestApp.new<u8>(80, 24)
+    app.resize(160, 45)
+    app.rt.resize(80, 24)
+    assert app.feed_bytes(std.bytes.of_str("q").view_of()).len() == 1
+}
+
+test "positional read agrees with mapping and newline scan" {
+    provide { std.sys.SystemFs } {
+        let fd = std.sys.Fs.open("workspace.blood", .Read)?
+        defer std.sys.close_quiet(move fd)
+        let buf = std.bytes.Bytes.new()
+        assert std.sys.Fs.read_at(fd, 1, 12, mut buf)? == 12
+        let mapping = std.sys.Fs.mmap_ro_fd(fd)?
+        assert std.bytes.eq(mapping.view_of()[1u64..13u64], buf.view_of())
+        assert std.bytes.find_byte(buf.view_of(), 0, 12, 10) == 10
+        std.ReadMap.close(move mapping)?
+    }
+}
+
+test "no-sigpipe accepts empty writes" {
+    provide { std.sys.SystemStdio } {
+        std.sys.Stdio.write_out_no_sigpipe(std.bytes.Bytes.new().view_of())?
+    }
+}
+
+test "inactive terminal releases its host guard" {
+    provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+        let host = terminal.host_open_fds(-1, -1, terminal.HostOptions { probes: false })
+        assert !host.is_tty()
+        assert terminal.Host.close(move host) != 0
+    }
+}

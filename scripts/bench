@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Measure streaming, preview, terminal and executable costs on Linux."""
+import argparse
+import json
+import math
+import os
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess as sp
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+CORPUS = ROOT / "target/corpus"
+PYTHON = CORPUS / "medium.py"
+HUGE = CORPUS / "huge.py"
+SGR = re.compile(rb"\x1b\[[0-9;]*m")
+CLOCK = time.perf_counter_ns
+
+
+def elapsed(start):
+    return round((CLOCK() - start) / 1e6, 4)
+
+
+def output(argv):
+    return sp.check_output(argv, text=True, timeout=30)
+
+
+def launch(argv, cut=None):
+    """Time the child directly. Measure RSS in a separate GNU time launch."""
+    start = CLOCK()
+    with sp.Popen(argv, stdout=sp.PIPE, bufsize=0) as proc:
+        first = proc.stdout.read(1)
+        latency = elapsed(start)
+        if not first:
+            raise RuntimeError(f"empty output for {argv}")
+        total = 1
+        while not cut or total < cut:
+            block = proc.stdout.read(min(65536, cut - total) if cut else 65536)
+            if not block:
+                break
+            total += len(block)
+        proc.stdout.close()
+        proc.wait(timeout=30)
+        if proc.returncode and not (cut and proc.returncode in (-13, 141) and argv[0] != binary):
+            raise RuntimeError((argv, proc.returncode))
+    ms = elapsed(start)
+    return dict(ms=ms, first_ms=latency, bytes=total,
+                mib_s=round(total / (ms * 1048.576), 2))
+
+
+def timed(group, commands, expected, cut=None):
+    results[group] = {}
+    for tool, argv in commands.items():
+        progress(f"{group} · {tool}")
+        samples = [launch(argv, cut) for _ in range(11)]
+        data = sp.check_output(argv, timeout=60)
+        if group == "stream":
+            assert data == expected
+        else:
+            assert SGR.search(data) and SGR.sub(b"", data) == expected, (tool, group)
+        assert all(s["bytes"] == (cut or len(data)) for s in samples)
+        if not cut:
+            for sample in samples:
+                run = sp.run(["/usr/bin/time", "-f", "%M", *argv], timeout=60,
+                             stdout=sp.DEVNULL, stderr=sp.PIPE, check=True)
+                sample["rss_kib"] = int(run.stderr.splitlines()[-1])
+        results[group][tool] = samples
+
+
+def terminal(tool, argv, width, height, full):
+    socket = f"behold-{os.getpid()}-{width}"
+    tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
+    def run(*args):
+        return output([*tmux, *args])
+    def screen():
+        return run("capture-pane", "-ep")
+    def wait_for(predicate):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            pane = screen()
+            if predicate(pane):
+                return pane
+        raise RuntimeError(f"{tool} did not paint expected rows: {pane[:220]!r}")
+    def key(*keys):
+        run("send-keys", *keys)
+    def first_row(pane):
+        m = re.search("row_([0-9]{7})", pane)
+        return int(m[1]) if m else -1
+    run("new-session", "-d", "-x", str(width), "-y", str(height), "sleep 600")
+    try:
+        frames = []
+        for _ in range(11 if full else 1):
+            run("respawn-pane", "-k", "sleep 600")
+            start = CLOCK()
+            run("respawn-pane", "-k", *argv)
+            pid = run("display-message", "-p", "#{pane_pid}").strip()
+            pane = wait_for(lambda p: "row_0000001" in p and f"row_{height-4:07d}" in p)
+            ms = elapsed(start)
+            stat = Path(f"/proc/{pid}/status").read_text()
+            rss = int(re.search(r"VmHWM:\s+(\d+)", stat)[1])
+            io = Path(f"/proc/{pid}/io").read_text()
+            frames.append(dict(ms=ms, rss_kib=rss, rchar=int(re.search(r"rchar: (\d+)", io)[1])))
+            if tool == "behold":
+                assert "\x1b[" in pane
+        if not full or args.baseline:
+            return frames, {}
+        samples = {"page_ms": [], "search_ms": [], "eof_ms": []}
+        for i in range(21):
+            before = first_row(pane)
+            start = CLOCK()
+            key("Space")
+            pane = wait_for(lambda p: first_row(p) > before + height // 2)
+            samples["page_ms"].append(elapsed(start))
+        for i in range(21):
+            target = f"row_{2000 + i * 100:07d}"
+            start = CLOCK()
+            key("/" + target, "Enter")
+            pane = wait_for(lambda p: any(target in line and "payload" in line
+                                          and "\x1b[" in line for line in p.splitlines()))
+            samples["search_ms"].append(elapsed(start))
+        for i in range(21):
+            start = CLOCK()
+            key("G")
+            wait_for(lambda p: "row_2097151" in p)
+            samples["eof_ms"].append(elapsed(start))
+            key("g")
+            wait_for(lambda p: "row_0000000" in p)
+        stat = Path(f"/proc/{pid}/status").read_text()
+        samples["peak_kib"] = int(re.search(r"VmHWM:\s+(\d+)", stat)[1])
+        key("q")
+        return frames, samples
+    finally:
+        sp.run([*tmux, "kill-server"], stderr=sp.DEVNULL)
+
+
+def progress(message):
+    print(("" if args.plain else "⏱  ") + message, file=sys.stderr, flush=True)
+
+
+def main():
+    if not (CORPUS / "manifest.json").is_file():
+        sp.run(["scripts/fixtures"], stdout=sp.DEVNULL, check=True)
+    for name, expected in json.loads(Path("bench/manifest.json").read_text()).items():
+        with (CORPUS / name).open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != expected["sha256"]:
+                raise SystemExit(f"Regenerate changed fixture {name} with scripts/fixtures")
+    for name in ("bat", "batcat", "less", "cat", "tmux"):
+        results["versions"][name] = output([name, "-V" if name == "tmux" else "--version"]).splitlines()[0]
+    colors = {name: [name, "--color=always", "--style=plain", "--paging=never"]
+              for name in ("bat", "batcat")}
+    colors["behold"] = [binary, "--color=always"]
+    timed("stream", {name: [command, str(PYTHON)] for name, command in (("cat", "cat"), ("behold", binary))},
+          PYTHON.read_bytes())
+    timed("prefix", {name: [*cmd, "--line-range", "1:45", str(PYTHON)] for name, cmd in colors.items()},
+          PYTHON.read_bytes()[:45*64])
+    if not args.baseline:
+        full = {name: [*cmd, str(PYTHON)] for name, cmd in colors.items()}
+        timed("external_cut", full, PYTHON.read_bytes(), 16384)
+        timed("full", full, PYTHON.read_bytes())
+    for name, cmd in (("behold", [binary, "--pager"]), ("less", ["less", "-R"])):
+        progress(f"terminal · {name}")
+        frames, actions = terminal(name, [*cmd, str(HUGE)], 160, 45, True)
+        results["frame"][name] = frames
+        results["interactive"][name] = actions
+        if args.baseline:
+            continue
+        results["small_frame"][name] = terminal(name, [*cmd, str(HUGE)], 80, 24, False)[0]
+    with tempfile.TemporaryDirectory() as d:
+        for name in ("behold", "bat", "batcat", "cat", "less"):
+            src = shutil.which(binary if name == "behold" else name)
+            dest = Path(d) / name
+            sp.run(["strip", "-o", dest, src], check=True)
+            results["size"][name] = dict(bytes=Path(src).stat().st_size, stripped_bytes=dest.stat().st_size)
+    results["blood_lines"] = sum(len(f.read_bytes().splitlines()) for folder in ("app", "core")
+                                 for f in Path(folder).glob("*.blood") if not f.name.endswith("_tests.blood"))
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        for group in ("stream", "prefix", "external_cut", "full", "frame"):
+            for tool, rows in results.get(group, {}).items():
+                print(f"{group:15} {tool:8} median {statistics.median(r['ms'] for r in rows[1:]):8.2f} ms")
+        for tool, data in results["interactive"].items():
+            for key, values in data.items():
+                if key.endswith("_ms"):
+                    print(f"{key:15} {tool:8} p95    {sorted(values[1:])[math.ceil(.95*(len(values)-1))-1]:8.2f} ms")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--plain", action="store_true")
+    parser.add_argument("--baseline", action="store_true", help="measure the day-zero probe only")
+    args = parser.parse_args()
+    for var in ("TMUX", "LESS", "LESSOPEN", "NO_COLOR", "BAT_THEME", "BAT_STYLE", "BAT_PAGER"):
+        os.environ.pop(var, None)
+    os.environ.update(TERM="xterm-256color", BAT_CONFIG_PATH="/dev/null", LESSHISTFILE="-")
+    binary = str(ROOT / ("target/day0/behold" if args.baseline else "target/behold"))
+    results = dict(versions={}, frame={}, small_frame={}, interactive={}, size={})
+    main()

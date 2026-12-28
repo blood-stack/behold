@@ -1,0 +1,12 @@
+Package {
+    name: "behold"
+    version: "0.1.0"
+    entry: "behold.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "beholdcore" }
+        Dep { name: "terminal", caps: [.Env], allow_ffi: true }
+        Dep { name: "tui", caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens" }
+    ]
+}
