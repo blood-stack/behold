@@ -1,0 +1,27 @@
+namespace beholdcore
+
+priv fn scan(source: str, query: str, origin: u64, exact: bool) -> Search {
+    let s = Search { query: query.clone(), origin, exact }
+    let b = std.bytes.of_str(source)
+    while s.at < b.len() { s.advance(b.view_of(), 2) }
+    s
+}
+
+test "literal dot" { assert scan("x.y", ".", 0, false).count == 1 }
+test "smart case" { assert scan("Hi hi", "hi", 0, false).count == 2 }
+test "uppercase needle" { assert scan("Hi hi", "Hi", 0, false).count == 1 }
+test "exact override" { assert scan("Hi hi", "hi", 0, true).count == 1 }
+test "nonoverlap" { assert scan("aaaa", "aa", 0, false).count == 2 }
+test "forward" { assert scan("a a a", "a", 2, false).hit(false) == 4 }
+test "backward" { assert scan("a a a", "a", 2, false).hit(true) == 0 }
+test "forward wrap" { assert scan("a a a", "a", 4, false).hit(false) == 0 }
+test "backward wrap" { assert scan("a a a", "a", 0, false).hit(true) == 4 }
+test "empty query" { assert scan("abc", "", 0, false).count == 0 }
+test "no match" { assert scan("abc", "z", 0, false).count == 0 }
+test "utf8" { assert scan("中日中", "中", 0, false).hit(false) == 6 }
+test "across budget" { assert scan("abcde", "bcde", 0, false).count == 1 }
+test "progress" {
+    let s = Search { query: "a" }
+    s.advance(std.bytes.of_str("aaaaa").view_of(), 2)
+    assert s.at == 2 && s.count == 2
+}

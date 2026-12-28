@@ -1,0 +1,132 @@
+namespace behold
+
+priv fn key_name(code: u32, mods: u8) -> str {
+    if code == terminal.KEY_LEFT { return "Left" }
+    if code == terminal.KEY_RIGHT { return "Right" }
+    if code == terminal.KEY_UP { return "Up" }
+    if code == terminal.KEY_DOWN { return "Down" }
+    if code == terminal.KEY_PAGE_DOWN { return "PageDown" }
+    if code == terminal.KEY_PAGE_UP { return "PageUp" }
+    if code == terminal.KEY_HOME { return "Home" }
+    if code == terminal.KEY_END { return "End" }
+    if code == terminal.KEY_F1 { return "F1" }
+    if code == terminal.KEY_BACKSPACE { return "\x7f" }
+    if code == terminal.KEY_ESCAPE { return "\x1b" }
+    if code == terminal.KEY_ENTER { return "\r" }
+    let key = std.bytes.Bytes.new()
+    let _ = key.push_scalar(if mods & terminal.MOD_CTRL != 0 { code & 31 } else { code })
+    std.text.from_utf8_lossy(key.view_of())
+}
+
+priv fn page_file(mut h: terminal.Host, mut p: beholdcore.Pager, opts: Options) needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup, std.sys.Fs } fails { std.sys.IoError } {
+    let file = p.file
+    let path = opts.files[file].clone()
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.close_quiet(move fd)
+    let src = std.bytes.Bytes.new()
+    let idx = beholdcore.LineIndex {}
+    let search = beholdcore.Search {}
+    let selected = beholdcore.MISSING
+    let decoder = terminal.input_stream()
+    let rx = std.bytes.Bytes.new()
+    let buf: [u8; 4096] = [0u8; 4096]
+    let clean = beholdcore.safe_text(std.bytes.of_str(path).view_of())
+    let leaf = (clean.rfind("/") ?? beholdcore.MISSING).wrapping_add(1)
+    let name = std.text.replace(clean[leaf..clean.len()].clone(), "\n", " ")
+    let label = if opts.icons { " ${name}" } else { "◆ ${name}" }
+    let lang = opts.lang.clone()
+    let done = false
+    let dirty = true
+    let next_update = h.now() + 125000000
+    p.top = 0
+    p.left = 0
+    p.bottom = false
+    p.seek = false
+    p.query = ""
+    while !p.quit && p.file == file {
+        let ws = h.size()
+        let height = std.num.max<u64>(2, ws.ws_row.to_u64()) - 1
+        if !done {
+            let pos = src.len()
+            let amount = if opts.max_lines == 0 { 0u64 } else { std.num.min<u64>(opts.max_bytes - pos, if pos == 0 { 65536u64 } else { 262144u64 }) }
+            let n = std.sys.Fs.read_at(fd, pos, amount, mut src)?
+            if lang == "" { lang = beholdcore.detect_lang(path, src.view_of()) }
+            if opts.color == "never" { lang = "text" }
+            done = n < amount || src.len() == opts.max_bytes || opts.max_lines == 0
+            if opts.max_lines != beholdcore.MISSING {
+                let end = beholdcore.line_start(src.view_of(), pos, opts.max_lines - idx.lines)
+                if end < src.len() { src.truncate(end); done = true }
+            }
+            let budget = if pos == 0 && !done && opts.max_lines == beholdcore.MISSING {
+                beholdcore.line_start(src.view_of(), 0, 2 * height)
+            } else { src.len() - idx.at }
+            idx.index_syntax(src.view_of(), lang, budget)
+            if idx.lines == opts.max_lines { done = true }
+            if done { dirty = true }
+        }
+        let rows = idx.rows(src.view_of())
+        let last = if rows <= height { 0u64 } else { rows - height }
+        if p.bottom || (done && p.top > last) { p.top = last }
+        if search.query != "" && search.at < src.len() {
+            search.advance(src.view_of(), 524288)
+            let complete = done && search.at == src.len()
+            if p.seek && (complete || (!p.backward && search.after != beholdcore.MISSING) || (p.backward && search.at > search.origin && search.before != beholdcore.MISSING)) {
+                let pos = search.hit(p.backward)
+                selected = pos
+                if pos != beholdcore.MISSING { p.top = std.num.min<u64>(last, idx.row_at(src.view_of(), pos)) }
+                p.seek = false
+                dirty = true
+            }
+            if complete { dirty = true }
+        }
+        let pending = !done || (search.query != "" && search.at < src.len())
+        if dirty || (pending && h.now() >= next_update) {
+            let bytes = frame(src.view_of(), idx, lang, p, ws, label, search, done)
+            if !h.write(bytes.view_of()) { fail std.sys.IoError { kind: .Invalid, path: "terminal" } }
+            dirty = false
+            next_update = h.now() + 125000000
+        }
+        let deadline = decoder.wait_deadline(if pending { h.now() } else { 0u64 })
+        let n = h.read(deadline, mut buf)
+        if n < 0 { p.quit = true; break }
+        if n > 0 {
+            if h.last_read_was_report() { dirty = true; continue }
+            rx.push_bytes(buf[0u64..n.to_u64()])
+        }
+        loop {
+            let ev = terminal.decode(mut decoder, rx.view_of(), h.now())
+            if ev is terminal.Event.None { break }
+            if ev is terminal.Event.Key { code, mods, kind, .. } {
+                if kind == terminal.KEY_RELEASE { continue }
+                let key = key_name(code, mods)
+                let old = p.top
+                let was_editing = p.mode != ""
+                let previous_case = p.exact
+                p.key(key, height, rows, opts.files.len())
+                let repeat = !was_editing && (key == "n" || key == "N")
+                if old != p.top { selected = beholdcore.MISSING; p.seek = false }
+                if p.mode != "" && !was_editing { search = beholdcore.Search {} }
+                if previous_case != p.exact && p.query != "" { p.seek = true }
+                if p.seek {
+                    let origin = if repeat && selected != beholdcore.MISSING { selected } else { idx.offset(src.view_of(), old) }
+                    search = beholdcore.Search { query: p.query.clone(), exact: p.exact, origin }
+                }
+                dirty = true
+                if p.quit || p.file != file { break }
+            }
+            if ev is terminal.Event.Resize { .. } { dirty = true }
+        }
+        terminal.compact_input(mut decoder, mut rx)
+    }
+}
+
+fn pager(opts: Options) needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup, std.sys.Fs } fails { std.sys.IoError } {
+    let h = terminal.Host.open_options(terminal.HostOptions {
+        mouse: false, probes: false, kitty: false, inline: if opts.preserve { 1u16 } else { 0u16 }
+    })
+    defer { let _ = terminal.Host.close(move h) }
+    if !h.is_tty() { fail std.sys.IoError { kind: .Invalid, path: "terminal" } }
+    if !opts.preserve { let _ = h.write(b"\x1b[2J") }
+    let p = beholdcore.Pager { theme: opts.theme.clone(), numbers: opts.numbers, wrap: opts.wrap, exact: opts.exact }
+    while !p.quit { page_file(mut h, mut p, opts)? }
+}

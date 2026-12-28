@@ -1,0 +1,58 @@
+--- a/core/textprev.blood
++++ b/core/textprev.blood
+@@ -40,13 +40,17 @@
+         return Preview.Message { text: binary_note(path, size) }
+     }
+     let tool: Tool = textprev_source_tool(path, src, size)
+-    let out: std.bytes.Bytes = if tool is .Plain {
+-        textprev_copy(src)
+-    } else {
+-        match textprev_run(tool, path, cols, rows) {
++    let route = pick_tool(leaf_name(path), 0)
++    let script = route is .Plain && src.len() >= 2 && src[0] == 35 && src[1] == 33
++    let preferred: Option<str> = if route is .Bbat | .Bat || script {
++        textprev_behold(path, rows)
++    } else { .None }
++    let out: std.bytes.Bytes = match preferred {
++        .Some(text) => bytes_of(text),
++        .None => match textprev_run(tool, path, cols, rows) {
+             .Some(text) => bytes_of(text),
+             .None => textprev_copy(src),
+-        }
++        },
+     }
+     let cut: u64 = output_cut(out.view_of())
+     let lines: Vec<Vec<Span>> = parse_sgr(out.view_range(0, cut))
+@@ -257,6 +261,20 @@
+     let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(text.len())
+     out.push_str(text)
+     out
++}
++
++/// Request one lookahead row so the caller can still report truncation.
++priv fn textprev_behold(path: str, rows: u16) -> Option<str> needs { std.sys.Process } {
++    let cmd = std.sys.command("behold")
++    std.sys.arg(mut cmd, "-pp")
++    std.sys.arg(mut cmd, "--color=always")
++    std.sys.arg(mut cmd, "--max-bytes")
++    std.sys.arg(mut cmd, std.text.show(READ_LIMIT))
++    std.sys.arg(mut cmd, "--max-lines")
++    std.sys.arg(mut cmd, std.text.show(std.num.max(1u64, rows.to_u64()) + 1))
++    std.sys.arg(mut cmd, "--")
++    std.sys.arg(mut cmd, path)
++    textprev_capture(move cmd)
+ }
+
+ /// Runs the chosen highlighter. A missing tool, a non-zero exit or a timeout answers `None`
+@@ -304,6 +322,11 @@
+         },
+         .Plain => return .None,
+     }
++    textprev_capture(move cmd)
++}
++
++priv fn textprev_capture(move command: std.sys.Command) -> Option<str> needs { std.sys.Process } {
++    let cmd = move command
+     std.sys.timeout(mut cmd, TOOL_TIMEOUT_NS)
+     let out: std.sys.Output = try { std.sys.Process.run(cmd)? } catch {
+         std.sys.IoError { .. } => return .None,

@@ -1,0 +1,48 @@
+namespace beholdcore
+
+pub const MISSING: u64 = 18446744073709551615u64
+
+pub struct Search {
+    pub query: str = ""
+    pub exact: bool = false
+    pub origin: u64 = 0
+    pub at: u64 = 0
+    pub count: u64 = 0
+    pub first: u64 = MISSING
+    pub last: u64 = MISSING
+    pub before: u64 = MISSING
+    pub after: u64 = MISSING
+}
+
+pub fn Search.hit(s: Search, reverse: bool) -> u64 {
+    if reverse { return if s.before == MISSING { s.last } else { s.before } }
+    if s.after == MISSING { s.first } else { s.after }
+}
+
+pub fn Search.advance(mut s: Search, src: [u8], budget: u64) {
+    let end = bounded_end(s.at, budget, src.len())
+    let n = s.query.len()
+    if n == 0 || end < n { s.at = end; return }
+    let exact = s.exact || std.text.ascii_lower_str(s.query) != s.query
+    let q: [u8] = s.query
+    let i = if s.at < n { 0u64 } else { s.at - n + 1 }
+    if s.last != MISSING && s.last + n > i { i = s.last + n }
+    let stop = end - n + 1
+    while i < stop {
+        if exact {
+            i = std.bytes.find(src, i, end, q)
+            if i == end { break }
+        } else {
+            i = std.bytes.find_byte2(src, i, stop, q[0], std.text.ascii_upper(q[0]))
+            if i == stop { break }
+            if !std.bytes.eq_ignore_ascii_case(src, i, i+n, s.query) { i += 1; continue }
+        }
+        if s.first == MISSING { s.first = i }
+        if i < s.origin { s.before = i }
+        if i > s.origin && s.after == MISSING { s.after = i }
+        s.last = i
+        s.count += 1
+        i += n
+    }
+    s.at = end
+}

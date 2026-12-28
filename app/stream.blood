@@ -1,0 +1,133 @@
+namespace behold
+
+struct Stream {
+    skip: u64
+    take: u64
+    row: u64
+    state: u8 = 0
+    lang: str = ""
+    color: bool
+    safe: bool
+    continuing: bool = false
+    numbers: bool
+    theme: str
+}
+
+priv fn row_number(n: i64, total: u64) -> u64 {
+    if n > 0 { return n.to_u64() }
+    if n == 0 { return beholdcore.MISSING }
+    let back = (0i64 - (n + 1)).to_u64()
+    if back >= total { 1u64 } else { total - back }
+}
+
+priv fn selection(opts: Options, total: u64) -> Stream needs { std.sys.Stdio } {
+    let first = row_number(opts.first, total)
+    let last = if opts.context { beholdcore.bounded_end(first, opts.last.to_u64(), beholdcore.MISSING) } else { row_number(opts.last, total) }
+    if opts.centered {
+        let radius = opts.last.to_u64()
+        first = if first > radius { first - radius } else { 1u64 }
+    }
+    let count = if last < first { 0u64 } else { last - first + 1 }
+    let tty = std.sys.Stdio.is_tty(1)
+    let color = opts.color == "always" || (tty && opts.color == "auto")
+    Stream { skip: first - 1, take: std.num.min<u64>(opts.max_lines, count), row: first,
+        color, safe: tty || color || opts.numbers, numbers: opts.numbers, theme: opts.theme.clone(), lang: opts.lang.clone() }
+}
+
+priv fn emit(mut s: Stream, src: [u8]) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if !s.safe { std.sys.Stdio.write_out_no_sigpipe(src)?; return }
+    if !s.color { std.sys.Stdio.write_out_no_sigpipe(std.bytes.of_str(beholdcore.safe_text(src)).view_of())?; return }
+    let window = beholdcore.highlight_window(src, s.lang, 0, s.state, src.len())
+    s.state = window.state
+    let out = beholdcore.emit_sgr(src, window, s.theme)
+    std.sys.Stdio.write_out_no_sigpipe(out.view_of())?
+}
+
+priv fn consume(mut s: Stream, src: [u8], path: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if s.lang == "" { s.lang = beholdcore.detect_lang(path, src) }
+    if s.skip == 0 && s.take == beholdcore.MISSING && !s.numbers { emit(mut s, src)?; return }
+    let i = 0u64
+    let start = 0u64
+    while i < src.len() && s.take > 0 {
+        let stop = std.bytes.find_byte(src, i, src.len(), 10)
+        let end = beholdcore.bounded_end(stop, 1, src.len())
+        if s.skip > 0 {
+            if s.color { s.state = beholdcore.highlight_window(src, s.lang, i, s.state, end - i).state }
+            start = end
+            if stop < src.len() { s.skip -= 1 }
+        } else {
+            if s.numbers {
+                if !s.continuing { std.sys.Stdio.write_out_no_sigpipe(std.bytes.of_str("${s.row}\t").view_of())? }
+                s.continuing = stop == src.len()
+                emit(mut s, src[i..end])?
+            }
+            if stop < src.len() { s.take -= 1; s.row += 1 }
+        }
+        i = end
+    }
+    if !s.numbers && i > start { emit(mut s, src[start..i])? }
+}
+
+priv fn output(mut s: Stream, mut buf: std.bytes.Bytes, path: str, done: bool, opts: Options) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if path == "-" && (opts.first < 0 || opts.last < 0) {
+        if !done { return }
+        let idx = beholdcore.LineIndex {}
+        beholdcore.index_more(mut idx, buf.view_of(), buf.len())
+        s = selection(opts, idx.rows(buf.view_of()))
+    }
+    let end = if !done && s.safe { beholdcore.complete_bytes(buf.view_of()) } else { buf.len() }
+    if !done && s.safe && end > 0 && buf.view_of()[end-1] == 13 { end -= 1 }
+    if !done && s.color {
+        if s.lang == "" { s.lang = beholdcore.detect_lang(path, buf.view_of()) }
+        end = beholdcore.chunk_end(buf.view_range(0, end), s.lang, s.state)
+    }
+    if end > 0 { consume(mut s, buf.view_range(0, end), path)? }
+    if end == buf.len() { buf.clear() } else {
+        let tail = std.bytes.Bytes.new()
+        tail.push_bytes(buf.view_range(end, buf.len()))
+        buf = move tail
+    }
+}
+
+fn stream(path: str, opts: Options) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let pos = 0u64
+    let buf = std.bytes.Bytes.new()
+    let s = selection(opts, 0)
+    if path == "-" {
+        if opts.first < 0 || opts.last < 0 { s.take = opts.max_lines }
+        while pos < opts.max_bytes && s.take > 0 {
+            let n = std.sys.Stdio.read_in_max(mut buf, std.num.min<u64>(65536, opts.max_bytes - pos))?
+            if n == 0 { break }
+            pos += n
+            output(mut s, mut buf, path, false, opts)?
+        }
+    } else {
+        let fd = std.sys.Fs.open(path, .Read)?
+        defer std.sys.close_quiet(move fd)
+        if opts.first < 0 || opts.last < 0 {
+            // Resolve relative lines in a bounded first pass for seekable sources.
+            let rows = 0u64
+            let tail = false
+            while pos < opts.max_bytes {
+                let n = std.sys.Fs.read_at(fd, pos, std.num.min<u64>(65536, opts.max_bytes - pos), mut buf)?
+                if n == 0 { break }
+                pos += n
+                let idx = beholdcore.LineIndex {}
+                beholdcore.index_more(mut idx, buf.view_of(), n)
+                rows += idx.lines
+                tail = buf.view_of()[n-1] != 10
+                buf.clear()
+            }
+            if tail { rows += 1 }
+            s = selection(opts, rows)
+            pos = 0
+        }
+        while pos < opts.max_bytes && s.take > 0 {
+            let n = std.sys.Fs.read_at(fd, pos, std.num.min<u64>(65536, opts.max_bytes - pos), mut buf)?
+            if n == 0 { break }
+            pos += n
+            output(mut s, mut buf, path, false, opts)?
+        }
+    }
+    if buf.len() > 0 && s.take > 0 { output(mut s, mut buf, path, true, opts)? }
+}

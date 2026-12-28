@@ -1,0 +1,92 @@
+namespace beholdcore
+
+pub struct Pager {
+    pub top: u64 = 0
+    pub left: u64 = 0
+    pub file: u64 = 0
+    pub quit: bool = false
+    pub help: bool = false
+    pub wrap: bool = false
+    pub numbers: bool = false
+    pub exact: bool = false
+    pub theme: str = "ansi"
+    pub mode: str = ""
+    pub edit: str = ""
+    pub query: str = ""
+    pub reverse: bool = false
+    pub backward: bool = false
+    pub seek: bool = false
+    pub bottom: bool = false
+}
+
+priv fn subtract(n: u64, delta: u64) -> u64 { if n < delta { 0 } else { n - delta } }
+
+priv fn Pager.command(mut p: Pager, cmd: str, files: u64) {
+    match cmd {
+        "q" | "quit" => { p.quit = true },
+        "n" | "next" => { if p.file + 1 < files { p.file += 1; p.top = 0 } },
+        "p" | "prev" => { if p.file > 0 { p.file -= 1; p.top = 0 } },
+        "help" => { p.help = true },
+        _ => {
+            let row = std.text.parse_u64(cmd) ?? 0u64
+            if row > 0 { p.top = row - 1 }
+        },
+    }
+}
+
+pub fn Pager.key(mut p: Pager, key: str, height: u64, rows: u64, files: u64) {
+    if key == "\x03" { p.quit = true; return }
+    if p.help { p.help = false; return }
+    p.bottom = false
+    if p.mode != "" {
+        if key == "\x1b" { p.mode = ""; p.edit = ""; return }
+        if key == "\x7f" || key == "\x08" {
+            let i = p.edit.len()
+            if i > 0 {
+                i -= 1
+                while i > 0 && p.edit.byte(i) >= 128 && p.edit.byte(i) < 192 { i -= 1 }
+                p.edit = p.edit[0u64..i].clone()
+            }
+            return
+        }
+        if key == "\r" || key == "\n" {
+            if p.mode == ":" { p.command(p.edit.clone(), files) }
+            else {
+                if p.edit != "" { p.query = p.edit.clone() }
+                p.reverse = p.mode == "?"
+                p.backward = p.reverse
+                p.seek = p.query != ""
+            }
+            p.mode = ""
+            p.edit = ""
+        } else if key.len() > 0 && key.byte(0) >= 32 && p.edit.len() < 1024 {
+            p.edit = "${p.edit}${key}"
+        }
+        return
+    }
+    let last = subtract(rows, height)
+    match key {
+        "q" | "Q" => { p.quit = true },
+        "H" | "F1" => { p.help = true },
+        "/" | "?" | ":" => { p.mode = key.clone(); p.seek = false },
+        "n" | "N" => { p.seek = p.query != ""; p.backward = if key == "n" { p.reverse } else { !p.reverse } },
+        "j" | "Down" | "\r" | "\n" => { p.top = bounded_end(p.top, 1, last) },
+        "k" | "Up" => { p.top = subtract(p.top, 1) },
+        " " | "f" | "PageDown" | "\x06" => { p.top = bounded_end(p.top, height, last) },
+        "b" | "PageUp" | "\x02" => { p.top = subtract(p.top, height) },
+        "d" | "\x04" => { p.top = bounded_end(p.top, height / 2, last) },
+        "u" | "\x15" => { p.top = subtract(p.top, height / 2) },
+        "g" | "Home" => { p.top = 0; p.seek = false },
+        "G" | "End" => { p.top = last; p.bottom = true; p.seek = false },
+        "h" | "Left" => { p.left = subtract(p.left, 8) },
+        "l" | "Right" => { p.left = bounded_end(p.left, 8, MISSING) },
+        "0" => { p.left = 0 },
+        "]" => { p.command("n", files) },
+        "[" => { p.command("p", files) },
+        "w" => { p.wrap = !p.wrap },
+        "#" => { p.numbers = !p.numbers },
+        "c" => { p.exact = !p.exact },
+        "t" => { p.theme = if p.theme == "ansi" { "dark" } else if p.theme == "dark" { "light" } else { "ansi" } },
+        _ => {},
+    }
+}

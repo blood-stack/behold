@@ -139,9 +139,9 @@ The first uncached jump may require scanning earlier content to establish lexer 
 
 - [x] Initialize empty main. Preserve all sibling changes, including banger's README, installer and workspace.
 - [x] Scaffold and prove G1–G4 before feature work.
-- [ ] Buffer and sanitization, syntax, search.
-- [ ] Pager state, CLI streaming and interactive terminal.
-- [ ] Check banger in a disposable copy. Measure and install the release.
+- [x] Buffer and sanitization, syntax, search.
+- [x] Pager state, CLI streaming and interactive terminal.
+- [x] Check banger in a disposable copy. Measure and install the release.
 
 Run scripts/check and scripts/bench --json from a fresh checkout, then follow docs/smoke-tests.md.
 One low-effort worker was requested after approval. Serialize worker assignments,
@@ -162,3 +162,54 @@ The day-zero executable handles trusted benchmark inputs only. Do not install it
 The separate metaprompt was unavailable. Follow the approved behavior,
 banger argument families and representative language fixtures. The user
 declined to provide an additional list. Document shipped options and gaps.
+
+### Implementation and verification
+
+Scaffold commit f198137 recorded the day-zero gates. One isolated worker
+handled Blood development in sequence. The orchestrator integrated the
+owned files directly, added cross-chunk and range fixes, verified the combined
+tree and retired the worktree. The published integration combines the
+dependent cards so the release CLI, pager, evidence and guides stay together.
+
+| Card | Evidence |
+|---|---|
+| scaffold-gates | Eight checked offset cases and four host API probes |
+| buffer-sanitize | 16 buffer cases and 11 sanitization cases |
+| syntax | 39 tests including 37 language, filename and shebang examples |
+| search | 14 cases including cross-budget hits and wrapping |
+| pager-core | 24 pure navigation, edit and toggle cases |
+| cli-stream | 28 black-box cases including raw bytes, EPIPE and /dev/full |
+| tui | 15 PTY tests including both signals, search repeat, resize and first paint |
+| banger-wire | 12 real-parser, embedding and patch tests using banger 0e9e3cb |
+| bench-tune | Four tracks in bench/results.json, reviewed in bench/RESULTS.md |
+
+RED evidence included missing core symbols, wrong prefix rows on the probe,
+7/12 failing integration cases and a missing alternate-screen transition.
+The one-byte lexer test found missing state at line 64. Focused stream tests
+also caught duplicate numbering, relative end ranges, CRLF styling, U+061C,
+and a split block-comment opener. All passed after the fixes.
+
+Final scripts/check exited 0 with no lint findings, 116 Blood tests on 0.0.25,
+112 pure tests repeated on 0.0.22, 28 CLI tests, 15 PTY tests and 12 parser
+tests. That is 171 distinct tests. All 51 fixtures completed full highlighted
+output with exit 0. python3 tests/corpus.py and python3 tests/bench.py against
+both JSON files passed. git apply --check passed in the sibling without
+changing it. The three protected files retained their original changes.
+
+A clean source export passed scripts/check before the full-corpus sweep was
+made a permanent CLI test. scripts/install, that clean build and the measured
+release produced SHA-256 4155b4e7edb13f8001293afd7d739f12338fee95d3eacf43d1e11e9b9ca0e6c7.
+The installed version printed behold 0.1.0, binary output matched cmp, and
+the three-row preview showed ANSI keywords and comments in fish.
+
+### Review and rollback
+
+The verified list in README.md defines this delivery. The absent metaprompt
+prevents exact parity checks against any additional flags or languages.
+The pager retains indexed source bytes and the 128 MiB benchmark reached
+166,436 KiB RSS. Negative stdin ranges buffer input. The lexer uses shared
+rules and has no full grammar parser. Compare equivalent visible content,
+not token counts. The installed bat versions lack the requested builtin
+pager. No banger installation or source change was made. No previous Behold
+binary was present. Remove the installed executable to uninstall or rebuild
+a reviewed release. Do not install the day-zero probe.

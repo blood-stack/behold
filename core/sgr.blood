@@ -1,0 +1,45 @@
+namespace beholdcore
+
+priv fn sgr(style: u8, theme: str) -> str {
+    if theme == "dark" {
+        match style {
+            1 => return "\x1b[1;38;2;197;154;255m",
+            2 => return "\x1b[38;2;163;217;137m",
+            3 => return "\x1b[3;38;2;144;155;166m",
+            _ => return "\x1b[38;2;102;209;255m",
+        }
+    }
+    if theme == "light" {
+        match style {
+            1 => return "\x1b[1;38;2;128;32;152m",
+            2 => return "\x1b[38;2;24;110;48m",
+            3 => return "\x1b[3;38;2;88;99;110m",
+            _ => return "\x1b[38;2;12;87;159m",
+        }
+    }
+    match style {
+        1 => "\x1b[1;34m",
+        2 => "\x1b[32m",
+        3 => "\x1b[3;90m",
+        4 => "\x1b[35m",
+        5 => "\x1b[31m",
+        _ => "\x1b[36m",
+    }
+}
+
+pub fn emit_sgr(src: [u8], window: Window, theme: str) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let i = window.start
+    for span in window.spans {
+        if span.start < i || span.end < span.start || span.end > window.end || span.end > src.len() { break }
+        if span.start > i { out.push_str(safe_text(src[i..span.start])) }
+        out.push_str(sgr(span.style, theme))
+        let end = span.end
+        if end > span.start && end < src.len() && src[end-1] == 13 && src[end] == 10 { end -= 1 }
+        out.push_str(safe_text(src[span.start..end]))
+        out.push_str("\x1b[0m")
+        i = span.end
+    }
+    if i < window.end && window.end <= src.len() { out.push_str(safe_text(src[i..window.end])) }
+    out
+}

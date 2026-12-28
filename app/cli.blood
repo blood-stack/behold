@@ -1,0 +1,107 @@
+namespace behold
+
+const HELP: str = "Usage: behold [OPTIONS] [--] [FILE ...]\n  - or no files                  read stdin\n  -p, -pp, --plain               stream without a pager\n  --pager, --paging MODE         always, never or auto\n  -X                             keep the current screen\n  --color MODE                   always, never or auto\n  --theme THEME                  ansi, dark or light\n  -l, --language LANG            override filename detection\n  -r, --line-range RANGE         N, A:B, -N:, A:+N, N::CONTEXT\n  --max-bytes N, --max-lines N   limit source bytes and lines per file\n  -n, --number                   show line numbers\n  --style plain|numbers          choose decorations\n  --wrap never|character         wrap long pager rows\n  --icons                        Nerd Font file icon\n  --case-sensitive               exact search\n  -h, --help, --version\n"
+
+struct Options {
+    files: Vec<str> = []
+    color: str = "auto"
+    paging: str = "auto"
+    theme: str = "ansi"
+    lang: str = ""
+    max_bytes: u64 = beholdcore.MISSING
+    max_lines: u64 = beholdcore.MISSING
+    first: i64 = 1
+    last: i64 = 0
+    context: bool = false
+    centered: bool = false
+    preserve: bool = false
+    numbers: bool = false
+    icons: bool = false
+    exact: bool = false
+    wrap: bool = false
+    report: str = ""
+}
+
+priv fn parse_range(mut opts: Options, value: str) -> bool {
+    opts.context = false
+    opts.centered = false
+    let colon = value.find(":") ?? value.len()
+    if colon == value.len() {
+        opts.first = std.text.parse_i64(value) ?? 0i64
+        opts.last = opts.first
+        return opts.first != 0
+    }
+    let left = value[0u64..colon]
+    let right = value[colon+1..value.len()]
+    opts.first = if left == "" { 1i64 } else { std.text.parse_i64(left) ?? 0i64 }
+    if opts.first == 0 { return false }
+    opts.centered = right.starts_with(":")
+    opts.context = opts.centered || right.starts_with("+")
+    if opts.context {
+        opts.last = std.text.parse_i64(right[1u64..right.len()]) ?? -1i64
+        return opts.last >= 0
+    }
+    opts.last = std.text.parse_i64(right) ?? 0i64
+    right == "" || opts.last != 0
+}
+
+fn parse(args: Vec<str>) -> Option<Options> {
+    let opts = Options {}
+    let i = 0u64
+    let flags = true
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if !flags || !arg.starts_with("-") || arg == "-" { opts.files.push(arg); continue }
+        match arg {
+            "--" => { flags = false; continue },
+            "--help" | "-h" => { opts.report = HELP; break },
+            "--version" | "-V" => { opts.report = "behold 0.1.0\n"; break },
+            "--pager" => { opts.paging = "always"; continue },
+            "-p" | "-pp" | "--plain" | "--no-pager" => { opts.paging = "never"; continue },
+            "-X" | "--no-init" => { opts.preserve = true; continue },
+            "-n" | "--number" => { opts.numbers = true; continue },
+            "--icons" => { opts.icons = true; continue },
+            "--case-sensitive" => { opts.exact = true; continue },
+            _ => {},
+        }
+        let eq = arg.find("=") ?? arg.len()
+        let key = arg[0u64..eq]
+        let value = if eq < arg.len() { arg[eq+1..arg.len()].clone() } else {
+            if i == args.len() { return .None }
+            i += 1
+            args[i-1].clone()
+        }
+        if value == "" { return .None }
+        match key {
+            "--color" | "--paging" => {
+                if value != "always" && value != "never" && value != "auto" { return .None }
+                if key == "--color" { opts.color = value } else { opts.paging = value }
+            },
+            "--theme" => {
+                if value != "dark" && value != "light" && value != "ansi" && value != "ansi16" { return .None }
+                opts.theme = value
+            },
+            "-l" | "--language" => { opts.lang = std.text.ascii_lower_str(value) },
+            "-r" | "--line-range" => { if !parse_range(mut opts, value) { return .None } },
+            "--max-lines" | "--max-bytes" => {
+                let limit: Option<u64> = try std.text.parse_u64(value)
+                match limit {
+                    .Some(n) => { if key == "--max-lines" { opts.max_lines = n } else { opts.max_bytes = n } },
+                    .None => return .None,
+                }
+            },
+            "--style" => {
+                if value != "plain" && value != "numbers" { return .None }
+                opts.numbers = value == "numbers"
+            },
+            "--wrap" => {
+                if value != "never" && value != "character" && value != "auto" { return .None }
+                opts.wrap = value != "never"
+            },
+            _ => return .None,
+        }
+    }
+    if opts.files.len() == 0 { opts.files.push("-") }
+    .Some(move opts)
+}

@@ -1,0 +1,95 @@
+namespace behold
+
+const KEYS: str = "Behold help\r\n\r\nj k / arrows    Scroll one line\r\nSpace b         Page forward / back\r\nd u             Half page forward / back\r\ng G             First / last page\r\nh l 0           Scroll left / right / reset\r\n/ ?             Find forward / backward\r\nn N             Repeat / reverse search\r\nc               Toggle exact case\r\n:42             Jump to line 42\r\n] [ or :n :p    Next / previous file\r\n# w t           Numbers / wrap / theme\r\nH or F1         Help\r\nq               Quit\r\n\r\nPress a key to return"
+
+priv fn fit(text: str, start: u64, width: u64) -> u64 {
+    let i = start
+    let cols = 0u64
+    while i < text.len() && cols < width {
+        let end = std.text.next_grapheme(text, i)
+        let w = if text.byte(i) == 9 { 8 - cols % 8 } else { std.text.grapheme_width(text[i..end]) }
+        if cols + w > width { break }
+        cols += w
+        i = end
+    }
+    i
+}
+
+priv fn paint_piece(mut out: std.bytes.Bytes, src: [u8], state: u8, lang: str, p: beholdcore.Pager) {
+    let search = beholdcore.Search { query: p.query.clone(), exact: p.exact }
+    let from = 0u64
+    let current = state
+    while from < src.len() {
+        let stop = src.len()
+        if p.query != "" {
+            search = beholdcore.Search { query: p.query.clone(), exact: p.exact }
+            search.advance(src[from..src.len()], src.len())
+            if search.count > 0 { stop = from + search.first }
+        }
+        if stop > from {
+            let win = beholdcore.highlight_window(src, lang, from, current, stop - from)
+            current = win.state
+            out.push_bytes(beholdcore.emit_sgr(src, win, p.theme).view_of())
+        }
+        if stop == src.len() { break }
+        from = stop + p.query.len()
+        out.push_str("\x1b[7m")
+        out.push_str(beholdcore.safe_text(src[stop..from]))
+        out.push_str("\x1b[0m")
+    }
+}
+
+fn frame(src: [u8], idx: beholdcore.LineIndex, lang: str, p: beholdcore.Pager, ws: terminal.Winsize, name: str, search: beholdcore.Search, done: bool) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("\x1b[H")
+    if p.help {
+        out.push_str("\x1b[J")
+        out.push_str(KEYS)
+        return out
+    }
+    let width = ws.ws_col.to_u64()
+    let height = std.num.max<u64>(2, ws.ws_row.to_u64()) - 1
+    let rows = idx.rows(src)
+    let top = std.num.min<u64>(p.top, rows)
+    let start = idx.offset(src, top)
+    let state = idx.state_at(src, lang, top)
+    let line = top + 1
+    let y = 0u64
+    while y < height && start < src.len() {
+        let stop = std.bytes.find_byte(src, start, src.len(), 10)
+        let end = if stop > start && src[stop-1] == 13 { stop - 1 } else { stop }
+        let cap = beholdcore.bounded_end(p.left, width * (height + 1), beholdcore.MISSING)
+        let limit = beholdcore.bounded_end(start, cap, end)
+        let text = beholdcore.safe_text(src[start..limit])
+        let from = fit(text, 0, p.left)
+        let line_state = state
+        let first = true
+        loop {
+            let prefix = if p.numbers && first { "${line} " } else { "" }
+            let room = if width > prefix.len() { width - prefix.len() } else { 1u64 }
+            let to = fit(text, from, room)
+            out.push_str("\x1b[2K")
+            out.push_str(prefix)
+            let bytes: [u8] = text
+            paint_piece(mut out, bytes[from..to], state, lang, p)
+            out.push_str("\r\n")
+            y += 1
+            if !p.wrap || to <= from || to >= text.len() || y >= height { break }
+            state = beholdcore.highlight_window(bytes, lang, from, state, to-from).state
+            from = to
+            first = false
+        }
+        let next = beholdcore.bounded_end(stop, 1, src.len())
+        if y < height && next < src.len() {
+            state = beholdcore.lexer_state(src, lang, start, line_state, next)
+        }
+        line += 1
+        start = next
+    }
+    out.push_str("\x1b[J\x1b[${ws.ws_row};1H")
+    let count = if p.query == "" { "" } else { "  ${search.count} matches" }
+    let suffix = if done { "" } else { "+" }
+    let status = if p.mode != "" { "${p.mode}${p.edit}" } else { "${name}  ${top+1}/${rows}${suffix}${count}  H help" }
+    out.push_str(beholdcore.safe_text(std.bytes.of_str(status[0u64..fit(status, 0, width)]).view_of()))
+    out
+}

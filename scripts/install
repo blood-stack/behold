@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/build
+dest=${PREFIX:-$HOME/.local}/bin
+mkdir -p "$dest"
+install -m755 target/behold "$dest/behold"
+cmp target/behold "$dest/behold"
+"$dest/behold" --version

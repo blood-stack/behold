@@ -1,0 +1,83 @@
+namespace bangercore
+
+priv fn parsed(name: str) -> Vec<Vec<Span>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(name, .Read)?
+    defer std.sys.close_quiet(move fd)
+    let bytes = std.bytes.Bytes.new()
+    let _ = std.sys.Fs.read_at(fd, 0, 4096, mut bytes)?
+    parse_sgr(bytes.view_of())
+}
+
+test "behold ansi foreground" {
+    provide { std.sys.Host } { assert parsed("ansi")?[0][0].fg == 0x015c8df5u32 }
+}
+test "behold bold keyword" {
+    provide { std.sys.Host } { assert parsed("ansi")?[0][0].bold }
+}
+test "behold reset" {
+    provide { std.sys.Host } {
+        let s = parsed("ansi")?[0][1]
+        assert s.fg == 0u32 && !s.bold && !s.italic
+    }
+}
+test "behold italic comment" {
+    provide { std.sys.Host } { assert parsed("ansi")?[1][0].italic }
+}
+test "behold truecolor dark" {
+    provide { std.sys.Host } { assert parsed("dark")?[0][0].fg == 0x01c59affu32 }
+}
+test "behold truecolor light" {
+    provide { std.sys.Host } { assert parsed("light")?[0][0].fg == 0x01802098u32 }
+}
+test "behold bbat invocation" {
+    provide { std.sys.Host } { assert parsed("short")?.len() == 1 }
+}
+test "behold bat invocation" {
+    provide { std.sys.Host } {
+        let lines = parsed("ansi")?
+        assert lines.len() == 2 && lines[0][0].text == "def" && lines[1][0].text == "# note"
+    }
+}
+
+test "behold large source and row cap" {
+    provide { std.sys.Host } {
+        match text_preview("large.py", 80, 1)? {
+            .Text { lines, truncated } => {
+                assert truncated && lines.len() == 1 && lines[0][0].bold
+            },
+            _ => assert false,
+        }
+    }
+}
+test "behold respects specialist routes" {
+    provide { std.sys.Host } {
+        match text_preview("small.json", 80, 2)? {
+            .Text { lines, .. } => assert lines[0][0].text == "bjq",
+            _ => assert false,
+        }
+        match text_preview("small.md", 80, 2)? {
+            .Text { lines, .. } => assert lines[0][0].text == "bmd",
+            _ => assert false,
+        }
+    }
+}
+test "behold unavailable keeps bbat fallback" {
+    provide { std.sys.Host } {
+        match text_preview("fallback.py", 80, 1)? {
+            .Text { lines, .. } => assert lines[0][0].text == "bbat",
+            _ => assert false,
+        }
+    }
+}
+test "behold direct embedding cancels between windows" {
+    let src = std.bytes.of_str("/* open\nclose */ fn")
+    let b = src.view_of()
+    let lang = beholdcore.detect_lang("x.blood", b)
+    let first = beholdcore.highlight_prefix(b, lang, 8)
+    let cancelled = beholdcore.highlight_window(b, lang, first.end, first.state, 0)
+    assert cancelled.end == first.end && cancelled.spans.len() == 0
+    let next = beholdcore.highlight_window(b, lang, first.end, first.state, 32)
+    assert next.end == b.len() && next.state == 0
+    let output = beholdcore.emit_sgr(b, next, "ansi")
+    assert parse_sgr(output.view_of())[0][0].italic
+}

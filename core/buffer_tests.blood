@@ -1,0 +1,65 @@
+namespace beholdcore
+
+priv fn rows(s: str, budget: u64) -> u64 {
+    let idx = LineIndex {}
+    let b = std.bytes.of_str(s)
+    index_more(mut idx, b.view_of(), budget)
+    idx.rows(b.view_of())
+}
+test "empty" { assert rows("", 10) == 0 }
+test "single" { assert rows("x", 10) == 1 }
+test "empty line" { assert rows("\n", 10) == 1 }
+test "trailing newline" { assert rows("a\n", 10) == 1 }
+test "blank lines" { assert rows("\n\n", 10) == 2 }
+test "missing final newline" { assert rows("a\nb", 10) == 2 }
+test "CRLF" { assert rows("a\r\nb\r\n", 10) == 2 }
+test "lone CR" { assert rows("a\rb", 10) == 1 }
+test "zero slice" { assert rows("a", 0) == 0 }
+test "middle slice" { assert rows("a\nb", 2) == 1 }
+test "line beyond EOF" { assert line_start(std.bytes.of_str("a\n").view_of(), 0, 9) == 2 }
+test "wide character" { assert line_start(std.bytes.of_str("中\nz").view_of(), 0, 1) == 4 }
+test "resumable checkpoints" {
+    let b = std.bytes.Bytes.new()
+    for i in 0u64..130u64 { b.push_u64(i); b.push_byte(10) }
+    let idx = LineIndex {}
+    while idx.at < b.len() { index_more(mut idx, b.view_of(), 7) }
+    assert idx.points.len() == 2
+    assert idx.offset(b.view_of(), 129) == b.len() - 4
+}
+test "partial UTF8" {
+    let b = std.bytes.of_str("a中")
+    assert complete_bytes(b.view_of()[0u64..3u64]) == 1
+    assert complete_bytes(b.view_of()) == 4
+}
+
+test "resumes lexer checkpoints across one-byte reads and random jumps" {
+    let b = std.bytes.Bytes.new()
+    for i in 0u64..140u64 {
+        if i == 3 { b.push_str("/*") }
+        if i == 80 { b.push_str("*/") }
+        b.push_str("row\n")
+    }
+    let idx = LineIndex {}
+    while idx.at < b.len() { idx.index_syntax(b.view_of(), "rs", 1) }
+    assert idx.states.len() == 2
+    assert idx.states[0] == 1 && idx.states[1] == 0
+    assert idx.state_at(b.view_of(), "rs", 81) == 0
+    assert idx.state_at(b.view_of(), "rs", 70) == 1
+    assert idx.state_at(b.view_of(), "rs", 0) == 0
+    for row in 0u64..140u64 {
+        let pos = idx.offset(b.view_of(), row)
+        assert idx.row_at(b.view_of(), pos) == row
+        assert idx.row_at(b.view_of(), pos + 2) == row
+    }
+}
+
+test "zero budget and partial last row" {
+    let b = std.bytes.of_str("abc\r\ntail")
+    let idx = LineIndex {}
+    idx.index_syntax(b.view_of(), "py", 0)
+    assert idx.at == 0 && idx.states.len() == 0
+    idx.index_syntax(b.view_of(), "py", 20)
+    assert idx.row_at(b.view_of(), 4) == 0
+    assert idx.row_at(b.view_of(), 5) == 1
+    assert idx.row_at(b.view_of(), 400) == 1
+}

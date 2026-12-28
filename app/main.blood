@@ -1,50 +1,33 @@
 namespace behold
 
-priv fn probe(path: str, color: bool, pager: bool) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let fd = std.sys.Fs.open(path, .Read)?
-    defer std.sys.close_quiet(move fd)
-    let chunk = std.bytes.Bytes.new()
-    let pos = 0u64
-    loop {
-        chunk.clear()
-        let n = std.sys.Fs.read_at(fd, pos, 65536, mut chunk)?
-        if n == 0 { break }
-        if color || pager {
-            let out = std.bytes.Bytes.new()
-            let src = chunk.view_of()
-            let i = 0u64
-            let rows = 0u64
-            if pager { out.push_str("\x1b[H\x1b[2J") }
-            while i < n && rows < 45 {
-                let stop = std.bytes.find_byte(src, i, n, 10)
-                let first = std.bytes.find_byte(src, i, stop, 32)
-                out.push_str("\x1b[34m")
-                out.push_bytes(src[i..first])
-                out.push_str("\x1b[0m")
-                i = beholdcore.bounded_end(stop, 1, n)
-                out.push_bytes(src[first..i])
-                rows += 1
-            }
-            std.sys.Stdio.write_out_no_sigpipe(out.view_of())?
-            if pager { let _ = std.sys.Stdio.read_in_max(mut chunk, 1)? }
-            break
-        }
-        if !std.sys.Stdio.write_out_or_broken_pipe(chunk.view_of())? { break }
-        pos += n
-    }
-}
-
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemEnv, terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
         let args = std.os.args()
-        let pager = false
-        let color = false
-        for a in args {
-            if a == "--pager" { pager = true }
-            if a == "--color=always" { color = true }
+        let plain = args.contains("--plain") || (std.os.env("CLI_PLAIN") ?? "") == "1"
+        let warning = if plain { "" } else { "⚠️  " }
+        match parse(args) {
+            .None => { std.sys.Stdio.eprintln("${warning}behold: invalid arguments, try --help"); 2u8 },
+            .Some(opts) => {
+                if opts.color == "auto" && (std.os.env("NO_COLOR") ?? "") != "" { opts.color = "never" }
+                try {
+                    if opts.report != "" {
+                        if !plain && opts.report == HELP { std.sys.Stdio.write_out_no_sigpipe(std.bytes.of_str("📖 Behold\n").view_of())? }
+                        std.sys.Stdio.write_out_no_sigpipe(std.bytes.of_str(opts.report).view_of())?
+                    }
+                    else if opts.paging != "never" && opts.first == 1 && opts.last == 0 && !opts.context && std.sys.Stdio.is_tty(1) && std.sys.Stdio.is_tty(0) && !opts.files.contains("-") { pager(opts)? }
+                    else {
+                        for path in opts.files { stream(path, opts)? }
+                    }
+                    0u8
+                } catch {
+                    std.sys.IoError { kind, path } => {
+                        if kind is .BrokenPipe { return 0u8 }
+                        let name = std.text.replace(beholdcore.safe_text(std.bytes.of_str(path).view_of()), "\n", " ")
+                        std.sys.Stdio.eprintln("${warning}behold: I/O error: ${name}")
+                        1u8
+                    },
+                }
+            },
         }
-        if args.len() < 1 { return 2u8 }
-        try { probe(args[args.len() - 1], color, pager)?; 0u8 }
-        catch { std.sys.IoError { .. } => 1u8 }
     }
 }

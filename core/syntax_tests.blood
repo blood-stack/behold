@@ -1,0 +1,56 @@
+namespace beholdcore
+
+priv fn sample(path: str, source: str) -> bool {
+    let b = std.bytes.of_str(source)
+    let lang = detect_lang(path, b.view_of())
+    let w = highlight_prefix(b.view_of(), lang, b.len())
+    lang != "text" && w.spans.len() > 0 && emit_sgr(b.view_of(), w, "ansi").len() > b.len()
+}
+
+test "highlights sample.blood" { assert sample("sample.blood", "pub fn answer() -> u64 { 42u64 } // value\n") }
+test "highlights sample.rs" { assert sample("sample.rs", "pub fn answer() -> u64 { 42 }\n") }
+test "highlights sample.py" { assert sample("sample.py", "def answer(): return \"forty-two\"\n") }
+test "highlights sample.go" { assert sample("sample.go", "func main() { println(\"hello\") }\n") }
+test "highlights sample.c" { assert sample("sample.c", "int main(void) { return 42; }\n") }
+test "highlights sample.cpp" { assert sample("sample.cpp", "constexpr int answer = 42;\n") }
+test "highlights sample.js" { assert sample("sample.js", "const answer = \"42\"; // note\n") }
+test "highlights sample.ts" { assert sample("sample.ts", "export const answer: number = 42;\n") }
+test "highlights sample.tsx" { assert sample("sample.tsx", "export const App = () => <div id=\"answer\"/>;\n") }
+test "highlights sample.java" { assert sample("sample.java", "public class Answer { int x = 42; }\n") }
+test "highlights sample.zig" { assert sample("sample.zig", "pub const answer: u8 = 42;\n") }
+test "highlights sample.lua" { assert sample("sample.lua", "local answer = 42 -- note\n") }
+test "highlights sample.rb" { assert sample("sample.rb", "def answer; puts \"hello\"; end\n") }
+test "highlights sample.kt" { assert sample("sample.kt", "val answer: Int = 42\n") }
+test "highlights sample.swift" { assert sample("sample.swift", "let answer = 42\n") }
+test "highlights sample.php" { assert sample("sample.php", "<?php echo \"hello\"; ?>\n") }
+test "highlights sample.cs" { assert sample("sample.cs", "class Answer { public int x = 42; }\n") }
+test "highlights sample.sh" { assert sample("sample.sh", "if true; then echo \"yes\"; fi\n") }
+test "highlights sample.fish" { assert sample("sample.fish", "set answer \"42\" # comment\n") }
+test "highlights sample.toml" { assert sample("sample.toml", "[config]\nanswer = 42\n") }
+test "highlights sample.yaml" { assert sample("sample.yaml", "answer: \"yes\" # comment\n") }
+test "highlights sample.ini" { assert sample("sample.ini", "[config]\nvalue=42\n") }
+test "highlights sample.json" { assert sample("sample.json", "{\"answer\":42,\"ok\":true}\n") }
+test "highlights sample.jsonc" { assert sample("sample.jsonc", "{\"answer\":42} // enabled\n") }
+test "highlights sample.html" { assert sample("sample.html", "<a href=\"test\">hello</a>\n") }
+test "highlights sample.xml" { assert sample("sample.xml", "<item id=\"42\"/>\n") }
+test "highlights sample.css" { assert sample("sample.css", "body { color: #123abc; }\n") }
+test "highlights sample.sql" { assert sample("sample.sql", "SELECT 42 FROM things WHERE name = 'x';\n") }
+test "highlights sample.md" { assert sample("sample.md", "# Heading\n- **bold** and `code`\n") }
+test "highlights sample.diff" { assert sample("sample.diff", "@@ -1 +1 @@\n-old\n+new\n") }
+test "highlights sample.nix" { assert sample("sample.nix", "{ answer = 42; }\n") }
+test "highlights sample.tex" { assert sample("sample.tex", "\\section{Hello} % title\n") }
+test "highlights Dockerfile" { assert sample("Dockerfile", "FROM alpine:3\nRUN echo \"hello\"\n") }
+test "highlights Makefile" { assert sample("Makefile", "all: main\n\techo \"ok\"\n") }
+test "highlights rc.conf" { assert sample("rc.conf", "set preview_files true\nmap gg move to=0\n") }
+test "highlights .bashrc" { assert sample(".bashrc", "export GREETING=\"hello\"\n") }
+test "highlights script" { assert sample("script", "#!/usr/bin/env python3\nprint(\"hello\")\n") }
+test "resume block comments" {
+    let b = std.bytes.of_str("/* hi\nhello */ fn")
+    let first = highlight_prefix(b.view_of(), "rs", 6)
+    let next = highlight_window(b.view_of(), "rs", first.end, first.state, 20)
+    assert next.state == 0 && next.spans[0].style == 3 && next.spans.len() == 2
+}
+test "no work after cancellation" {
+    let b = std.bytes.of_str("fn")
+    assert highlight_prefix(b.view_of(), "blood", 0).end == 0
+}

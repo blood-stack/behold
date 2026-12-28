@@ -1,0 +1,16 @@
+namespace beholdcore
+
+priv fn cleaned(s: str) -> str { safe_text(std.bytes.of_str(s).view_of()) }
+test "CSI" { assert cleaned("\x1b[2J") == "�[2J" }
+test "OSC terminator" { assert cleaned("\x07") == "�" }
+test "DEL" { assert cleaned("\x7f") == "�" }
+test "C1" { assert cleaned_scalar(155) == "�" }
+test "bidi override" { assert cleaned_scalar(8238) == "�" }
+test "bidi isolation" { assert cleaned_scalar(8294) == "�" }
+test "invalid octet" { let b = std.bytes.Bytes.new(); b.push_byte(255); assert safe_text(b.view_of()) == "�" }
+test "allow tabs" { assert cleaned("\t") == "\t" }
+test "CRLF to LF" { assert cleaned("x\r\n") == "x\n" }
+test "bare carriage return" { assert cleaned("\r") == "�" }
+test "unicode" { assert cleaned("中🚀é") == "中🚀é" }
+
+priv fn cleaned_scalar(c: u32) -> str { let b = std.bytes.Bytes.new(); let _ = b.push_scalar(c); safe_text(b.view_of()) }

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Compile a disposable copy of banger's actual preview module and verify CLI output."""
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+repo = Path(os.getenv("BANGER_SOURCE", root.parent / "banger")).resolve()
+revision = "0e9e3cb9af34036f812830f254b36c0e557eee39"
+binary = root / "target/behold"
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    core = work / "core"
+    core.mkdir()
+    for name in ("textprev.blood", "types.blood"):
+        (core / name).write_bytes(sp.check_output(["git", "-C", repo, "show", f"{revision}:core/{name}"]))
+    shutil.copytree(root / "core", work / "beholdcore")
+    shutil.copy(root / "tests/banger.blood", core / "behold_tests.blood")
+    (work / "workspace.blood").write_text('Workspace { toolchain: "0.0.25", members: ["core","beholdcore"] }\n')
+    (core / "package.blood").write_text('Package { name: "bangercore", version: "0.1.0", deps: [Dep { name: "beholdcore" }] }\n')
+    patch = root / "docs/banger.patch"
+    sp.run(["git", "apply", patch], cwd=work, check=True)
+    data = b"def hello(): return 42\n# note\nextra\n"
+    for name in ("sample.py", "fallback.py", "small.json", "small.md"):
+        (work / name).write_bytes(data)
+    (work / "large.py").write_bytes(data * 65536)
+    for theme in ("ansi", "dark", "light", "short"):
+        flags = ["--style=plain", "--paging=never", "--line-range", "1:2"]
+        if theme == "short":
+            flags = ["-pp", "-r", "1:1"]
+        elif theme != "ansi":
+            flags += ["--theme", theme]
+        (work / theme).write_bytes(sp.check_output([binary, "--color=always", *flags, "--", "sample.py"], cwd=work))
+    for name in ("bbat", "bjq", "bmd", "behold"):
+        tool = work / name
+        script = f'echo {name}' if name != "behold" else '''
+case "$*" in *fallback.py) exit 127 ;; esac
+case "$*" in *--max-bytes*524288*--max-lines*2*) ;; *) exit 2 ;; esac
+exec "$BEHOLD_BIN" "$@"'''
+        tool.write_text("#!/bin/sh\n" + script + "\n")
+        tool.chmod(0o755)
+    env = dict(os.environ, BEHOLD_BIN=str(binary), BLOOD_CC=str(root / "scripts/cc"), PATH=f"{work}:{os.environ['PATH']}")
+    sp.run(["blood", "test", "core/behold_tests.blood"], cwd=work, env=env, check=True)

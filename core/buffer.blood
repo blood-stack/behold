@@ -1,0 +1,101 @@
+namespace beholdcore
+
+pub struct LineIndex {
+    pub at: u64 = 0
+    pub lines: u64 = 0
+    pub points: Vec<u64> = []
+    pub states: Vec<u8> = []
+    lex_at: u64 = 0
+    lex_state: u8 = 0
+}
+
+pub fn LineIndex.rows(idx: LineIndex, src: [u8]) -> u64 {
+    if idx.at > 0 && idx.at <= src.len() && src[idx.at - 1] != 10 { return idx.lines + 1 }
+    idx.lines
+}
+
+pub fn line_start(src: [u8], from: u64, count: u64) -> u64 {
+    let i = bounded_end(from, 0, src.len())
+    let remaining = count
+    while remaining > 0 && i < src.len() {
+        i = bounded_end(std.bytes.find_byte(src, i, src.len(), 10), 1, src.len())
+        remaining -= 1
+    }
+    i
+}
+
+pub fn LineIndex.offset(idx: LineIndex, src: [u8], row: u64) -> u64 {
+    let block = row / 64
+    if block > idx.points.len() { return src.len() }
+    line_start(src, if block == 0 { 0u64 } else { idx.points[block - 1] }, row % 64)
+}
+
+pub fn index_more(mut idx: LineIndex, src: [u8], budget: u64) {
+    let end = bounded_end(idx.at, budget, src.len())
+    while idx.at < end {
+        let stop = std.bytes.find_byte(src, idx.at, end, 10)
+        if stop == end { idx.at = end; return }
+        idx.at = stop + 1
+        idx.lines += 1
+        if idx.lines % 64 == 0 { idx.points.push(idx.at) }
+    }
+}
+
+pub fn complete_bytes(src: [u8]) -> u64 {
+    let i = src.len()
+    while i > 0 && src.len() - i < 4 {
+        i -= 1
+        let c = src[i]
+        if c < 128 { break }
+        if c >= 192 {
+            let width = if c < 224 { 2u64 } else if c < 240 { 3u64 } else { 4u64 }
+            if src.len() - i < width { return i }
+            break
+        }
+    }
+    src.len()
+}
+
+/// Resolve a byte offset by binary search, scanning at most one block of lines.
+pub fn LineIndex.row_at(idx: LineIndex, src: [u8], pos: u64) -> u64 {
+    let stop = std.num.min(pos, std.num.min(idx.at, src.len()))
+    let lo = 0u64
+    let hi = idx.points.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if idx.points[mid] <= stop { lo = mid + 1 } else { hi = mid }
+    }
+    let i = if lo == 0 { 0u64 } else { idx.points[lo-1] }
+    let row = lo * 64
+    while i < stop {
+        i = std.bytes.find_byte(src, i, stop, 10)
+        if i == stop { break }
+        i += 1
+        row += 1
+    }
+    row
+}
+
+/// Advance a growing view. Leave a possible two-byte delimiter for the next slice.
+pub fn LineIndex.index_syntax(mut idx: LineIndex, src: [u8], lang: str, budget: u64) {
+    if budget == 0 { return }
+    index_more(mut idx, src, budget)
+    while idx.states.len() < idx.points.len() {
+        let stop = idx.points[idx.states.len()]
+        idx.lex_state = lexer_state(src, lang, idx.lex_at, idx.lex_state, stop)
+        idx.lex_at = stop
+        idx.states.push(idx.lex_state)
+    }
+    if idx.at > idx.lex_at {
+        let part = scan_window(src, lang, idx.lex_at, idx.lex_state, idx.at, false)
+        idx.lex_state = part.state
+        idx.lex_at = part.end
+    }
+}
+
+pub fn LineIndex.state_at(idx: LineIndex, src: [u8], lang: str, row: u64) -> u8 {
+    let block = std.num.min(row / 64, idx.states.len())
+    let from = if block == 0 { 0u64 } else { idx.points[block-1] }
+    let state = if block == 0 { 0u8 } else { idx.states[block-1] }
+    lexer_state(src, lang, from, state, idx.offset(src, row))
+}

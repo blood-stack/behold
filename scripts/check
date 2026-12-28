@@ -12,3 +12,11 @@ cp -r core "$old/"
 echo 'Workspace { toolchain: "0.0.22", members: ["core"] }' > "$old/workspace.blood"
 (cd "$old" && BLOOD_TOOLCHAIN=0.0.22 blood test core)
 scripts/build
+scripts/fixtures >/dev/null
+python3 tests/cli.py
+python3 tests/terminal.py
+if [[ -d ${BANGER_SOURCE:-../banger}/.git ]]; then
+    scripts/check-banger
+else
+    echo 'Banger not checked. Set BANGER_SOURCE to a clone containing 0e9e3cb.' >&2
+fi

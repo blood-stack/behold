@@ -1,0 +1,32 @@
+namespace beholdcore
+
+priv fn keys(seq: str) -> Pager {
+    let p = Pager {}
+    for i in 0u64..seq.len() { p.key(seq[i..i+1].clone(), 10, 100, 2) }
+    p
+}
+
+test "down" { assert keys("j").top == 1 }
+test "up" { assert keys("jjk").top == 1 }
+test "first clamp" { assert keys("k").top == 0 }
+test "page" { assert keys(" ").top == 10 }
+test "back" { assert keys("  b").top == 10 }
+test "half" { assert keys("du").top == 0 }
+test "end" { assert keys("G").top == 90 }
+test "home" { assert keys("Gg").top == 0 }
+test "left" { assert keys("lh").left == 0 }
+test "right" { assert keys("l").left > 0 }
+test "reset left" { assert keys("ll0").left == 0 }
+test "help" { assert keys("H").help }
+test "quit help" { assert !keys("Hq").quit }
+test "quit" { assert keys("q").quit }
+test "line jump" { assert keys(":25\r").top == 24 }
+test "next file" { assert keys(":n\r").file == 1 }
+test "previous file" { assert keys("]:p\r").file == 0 }
+test "wrap toggle" { assert keys("w").wrap }
+test "number toggle" { assert keys("#").numbers }
+test "search editor" { assert keys("/abc\x7f\r").query == "ab" }
+test "reverse editor" { assert keys("?abc\r").reverse }
+test "cancel" { assert keys("/abc\x1b").query == "" }
+test "repeat reverse" { assert keys("/a\rN").backward }
+test "case toggle" { assert keys("c").exact }

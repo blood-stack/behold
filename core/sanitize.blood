@@ -1,0 +1,27 @@
+namespace beholdcore
+
+pub fn safe_text(src: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    let base = 0u64
+    while i < src.len() {
+        let c = src[i]
+        let width = 0u64
+        if (c < 32 && c != 9 && c != 10) || c == 127 { width = 1 }
+        if c == 216 && i + 1 < src.len() && src[i+1] == 156 { width = 2 }
+        if c == 194 && i + 1 < src.len() && src[i+1] >= 128 && src[i+1] < 160 { width = 2 }
+        if c == 226 && i + 2 < src.len() {
+            let a = src[i+1]
+            let b = src[i+2]
+            if (a == 128 && ((b >= 170 && b <= 174) || b == 142 || b == 143)) || (a == 129 && b >= 166 && b <= 169) { width = 3 }
+        }
+        if width == 0 { i += 1; continue }
+        out.push_bytes(src[base..i])
+        if c != 13 || i + 1 == src.len() || src[i+1] != 10 { out.push_str("�") }
+        i += width
+        base = i
+    }
+    if base == 0 { return std.text.from_utf8_lossy(src) }
+    out.push_bytes(src[base..src.len()])
+    std.text.from_utf8_lossy(out.view_of())
+}

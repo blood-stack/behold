@@ -58,7 +58,11 @@ def timed(group, commands, expected, cut=None):
     results[group] = {}
     for tool, argv in commands.items():
         progress(f"{group} · {tool}")
-        samples = [launch(argv, cut) for _ in range(11)]
+        samples = []
+        for i in range(11):
+            if i in (4, 8) and group == "full":
+                progress(f"{tool} · {i}/11 timed launches")
+            samples.append(launch(argv, cut))
         data = sp.check_output(argv, timeout=60)
         if group == "stream":
             assert data == expected
@@ -66,7 +70,9 @@ def timed(group, commands, expected, cut=None):
             assert SGR.search(data) and SGR.sub(b"", data) == expected, (tool, group)
         assert all(s["bytes"] == (cut or len(data)) for s in samples)
         if not cut:
-            for sample in samples:
+            for i, sample in enumerate(samples):
+                if i in (0, 5) and group == "full":
+                    progress(f"{tool} · {i}/11 memory samples")
                 run = sp.run(["/usr/bin/time", "-f", "%M", *argv], timeout=60,
                              stdout=sp.DEVNULL, stderr=sp.PIPE, check=True)
                 sample["rss_kib"] = int(run.stderr.splitlines()[-1])
@@ -108,9 +114,17 @@ def terminal(tool, argv, width, height, full):
             frames.append(dict(ms=ms, rss_kib=rss, rchar=int(re.search(r"rchar: (\d+)", io)[1])))
             if tool == "behold":
                 assert "\x1b[" in pane
+                assert frames[-1]["rchar"] < HUGE.stat().st_size
         if not full or args.baseline:
             return frames, {}
         samples = {"page_ms": [], "search_ms": [], "eof_ms": []}
+        # Trigger the first end jump while the large input is still being indexed.
+        start = CLOCK()
+        key("G")
+        wait_for(lambda p: "row_2097151" in p)
+        samples["eof_ms"].append(elapsed(start))
+        key("g")
+        pane = wait_for(lambda p: "row_0000000" in p)
         for i in range(21):
             before = first_row(pane)
             start = CLOCK()
@@ -124,7 +138,7 @@ def terminal(tool, argv, width, height, full):
             pane = wait_for(lambda p: any(target in line and "payload" in line
                                           and "\x1b[" in line for line in p.splitlines()))
             samples["search_ms"].append(elapsed(start))
-        for i in range(21):
+        for i in range(20):
             start = CLOCK()
             key("G")
             wait_for(lambda p: "row_2097151" in p)
@@ -179,6 +193,7 @@ def main():
             results["size"][name] = dict(bytes=Path(src).stat().st_size, stripped_bytes=dest.stat().st_size)
     results["blood_lines"] = sum(len(f.read_bytes().splitlines()) for folder in ("app", "core")
                                  for f in Path(folder).glob("*.blood") if not f.name.endswith("_tests.blood"))
+    results["sha256"] = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
     if args.json:
         print(json.dumps(results, indent=2))
     else:
