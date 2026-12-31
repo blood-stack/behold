@@ -1,52 +1,45 @@
 # Behold
 
-A Linux terminal pager that highlights source code and preserves the original bytes in a pipe.
+**A Linux terminal pager that highlights source code, searches without pre-indexing, and still
+preserves the original bytes in a pipe.**
+
+[Install](#build-from-source) · [Release build](https://github.com/blood-stack/behold/releases/latest) · [Options](#choose-the-output) · [Notes](docs/blood-apis.md) · [Plan](plans/behold.md) · [License](#license)
 
 ![Behold searching its own Blood source for s.query, with numbered lines, highlighted matches and a running count](assets/search.png)
+*A real session searching `core/search.blood` for `s.query`: numbered lines, highlighted matches and a
+match count that keeps climbing as the file is scanned.*
 
-When you’re tracing a bug, open a file and jump between matches without
-waiting for the whole file to be indexed. When you’re building a file
-manager, use the same executable to preview the first 45 lines with a hard
-limit on source bytes.
+## Why it exists
 
-## Tech stack and why
+When you are tracing a bug, you want a file open and matches a keypress away, not a whole-repo index
+first. When you are building a file manager, you want the same executable to preview the first 45
+lines under a hard byte cap. Behold is both: it lexes as it reads, retains the bytes it read for
+search, and hands back an untouched stream when the output is redirected.
 
-- **Blood** builds the viewer and pager into a single executable. It runs
-  without a separate highlighter, pager or language server.
-- **[beholdcore](core/)** keeps the lexer, search and navigation independent
-  of file and terminal access. An embedding app can supply its own byte
-  slices and stop work between windows.
-- **[Blood’s terminal package](docs/blood-apis.md)** handles key events,
-  resizing and terminal restoration. Python drives a real pseudoterminal
-  in [the regression suite](tests/terminal.py).
+## First minute
 
-## Quick start
-
-Download the [Linux x86-64 release](https://github.com/blood-stack/behold/releases/latest)
-and follow the checksum and installation steps there, or [build from source](#build-from-source).
-From this checkout, open the search implementation with line numbers.
+From this checkout, open the search implementation with line numbers:
 
 ```sh
 behold --theme dark -n core/search.blood
 ```
 
-Type `/s.query` and press Enter to reproduce the search above. Press `n`
-for the next match, `N` to go back and `q` to quit.
+Type `/s.query` and press Enter to reproduce the screenshot above. Press `n` for the next match, `N`
+to go back, `q` to quit. `H` or F1 lists every shortcut.
 
 ### Preview a range
 
-Use `-pp` to skip the pager and `-r` to select lines. This example prints
-the first six lines of Behold’s offset helper.
+`-pp` skips the pager; `-r` selects lines. This prints the first six lines of Behold's offset helper.
 
 ```sh
 behold -pp --theme dark -r 1:6 core/types.blood
 ```
 
 ![A terminal prints six highlighted lines from core/types.blood and returns to the shell prompt](assets/preview.png)
+*Six highlighted lines from `core/types.blood`, then back to the shell prompt.*
 
-For a file manager, force color even when stdout is a pipe. This command
-reads at most 512 KiB of source and displays at most 45 lines. ANSI codes
-can make the output larger than the source budget.
+For a file manager, force color even when stdout is a pipe. This reads at most 512 KiB of source and
+shows at most 45 lines; ANSI codes can make the output larger than the source budget.
 
 ```sh
 behold -pp --color=always --max-bytes 524288 -r 1:45 -- app/main.blood
@@ -54,36 +47,27 @@ behold -pp --color=always --max-bytes 524288 -r 1:45 -- app/main.blood
 
 ### Pipe the original bytes
 
-Without formatting flags, redirected output contains the original bytes.
-This example combines two files without adding a separator.
+Without formatting flags, redirected output contains the original bytes. This joins two files with
+no separator.
 
 ```sh
 behold app/main.blood core/search.blood > combined.blood
 ```
 
-## Build from source
+## Tech stack and why
 
-Install Blood 0.0.25, Git, tar, Clang 19 and LLD. From the repository root,
-run the installer and verify the executable.
-
-```sh
-scripts/install
-"$HOME/.local/bin/behold" --version
-```
-
-The installer builds `target/behold`, copies it to `$HOME/.local/bin` and
-compares the bytes. Add that directory to PATH. Set `PREFIX` for a different
-installation prefix, or use `scripts/build` to build without installing.
-
-The build extracts six packages from a [pinned Blood revision](docs/toolchain-notes.md).
-Set `BLOOD_SOURCE` to a local Git clone for offline builds. Otherwise the
-build can clone the tag into the ignored target directory.
+| Layer | Where it lives | Why |
+|---|---|---|
+| **Blood 0.0.25** | `app/`, `core/` | The viewer and pager are one native executable: no separate highlighter, pager or language server. |
+| **beholdcore** | [`core/`](core/) | The lexer, search and navigation stay independent of file and terminal access. An embedding app can supply its own byte slices and stop work between windows. |
+| **Blood's terminal package** | [`docs/blood-apis.md`](docs/blood-apis.md) | Key events, resizing and terminal restoration come from the toolchain's own package. |
+| **Python 3.12** | [`tests/terminal.py`](tests/terminal.py) | The regression suite drives a real pseudoterminal instead of mocking one. |
 
 ## Choose the output
 
-Behold opens a pager when stdin and stdout are terminals and the inputs
-are named files. Piped input, a filename of `-`, partial line ranges and
-redirected output use the streaming path. Run `behold --help` for all options.
+Behold opens a pager when stdin and stdout are terminals and the inputs are named files. Piped input,
+a filename of `-`, partial line ranges and redirected output use the streaming path. Run
+`behold --help` for all options.
 
 | Option | Behavior |
 |---|---|
@@ -100,20 +84,16 @@ redirected output use the streaming path. Run `behold --help` for all options.
 | `--wrap=character`, `--icons`, `--case-sensitive` | Start with wrapping, a Nerd Font icon or exact search |
 | `--` | End option parsing, including for names starting with a dash |
 
-Ranges accept `5`, `2:5`, `:5`, `5:`, `-5:` (last five), `5:+2` (5 through
-7) and `5::2` (two lines of context on either side of 5). Relative ranges
-need a counting pass on a file and buffer the selected source budget on
-stdin. Use a byte limit with unbounded input.
+Ranges accept `5`, `2:5`, `:5`, `5:`, `-5:` (last five), `5:+2` (5 through 7) and `5::2` (two lines
+of context on either side of 5). Relative ranges need a counting pass on a file and buffer the
+selected source budget on stdin — use a byte limit with unbounded input.
 
-Unformatted redirected output preserves arbitrary bytes. Terminal output,
-numbered output and explicit color previews replace unsafe controls, invalid
-UTF-8 and bidi overrides. CRLF displays as LF. ANSI styling can increase
-output size. A closed stdout pipe exits successfully. Other I/O failures
-return 1 and invalid options return 2.
+Unformatted redirected output preserves arbitrary bytes. Terminal output, numbered output and
+explicit color previews replace unsafe controls, invalid UTF-8 and bidi overrides; CRLF displays as
+LF; ANSI styling can increase output size. A closed stdout pipe exits successfully, other I/O
+failures return 1, and invalid options return 2.
 
 ## Navigate
-
-Press `H` or F1 in the pager to see the shortcuts.
 
 | Keys | Action |
 |---|---|
@@ -128,35 +108,46 @@ Press `H` or F1 in the pager to see the shortcuts.
 | #, w, t | Toggle numbers, wrapping or theme |
 | H, F1, q | Show help, dismiss help, or quit. :q also quits |
 
-Search treats punctuation literally. A capital ASCII letter enables exact
-case. Lowercase queries fold ASCII case by default. A plus sign after the
-line count means indexing is still underway. Match counts update as scanning
-progresses. File contents are never modified.
+Search treats punctuation literally, a capital ASCII letter enables exact case, and lowercase
+queries fold ASCII case by default. A plus sign after the line count means indexing is still
+underway; match counts update as scanning progresses. File contents are never modified.
+
+## Build from source
+
+Install Blood 0.0.25, Git, tar, Clang 19 and LLD. From the repository root, run the installer and
+verify the executable:
+
+```sh
+scripts/install
+"$HOME/.local/bin/behold" --version
+```
+
+The installer builds `target/behold`, copies it to `$HOME/.local/bin` and compares the bytes. Add that
+directory to PATH. Set `PREFIX` for a different installation prefix, or use `scripts/build` to build
+without installing. The build extracts six packages from a
+[pinned Blood revision](docs/toolchain-notes.md); set `BLOOD_SOURCE` to a local Git clone for offline
+builds, otherwise it can clone the tag into the ignored target directory.
 
 ## Coverage and limits
 
-The shared lexer recognizes Blood, C-family languages, Rust, Go, Python,
-JavaScript and TypeScript, shell and fish, SQL, markup, CSS, configuration,
-diffs, Markdown and other [tested examples](core/syntax_tests.blood).
-It recognizes rc.conf, Makefile, Dockerfile and common shebangs. Rules are
-lexical. Embedded languages, complex strings and nested comments can differ
-from full language grammars. Split tokens can lose styling.
+The shared lexer recognizes Blood, C-family languages, Rust, Go, Python, JavaScript and TypeScript,
+shell and fish, SQL, markup, CSS, configuration, diffs, Markdown and other
+[tested examples](core/syntax_tests.blood). It recognizes rc.conf, Makefile, Dockerfile and common
+shebangs. Rules are lexical: embedded languages, complex strings and nested comments can differ from
+full language grammars, and split tokens can lose styling.
 
-The pager reads 64 KiB first, builds 64-line checkpoints and continues in
-bounded slices. It retains the bytes read. Memory grows with file size.
-The first jump to the end may wait for indexing. Subsequent jumps reuse
-saved offsets and lexer state. On the [128 MiB
-benchmark](bench/RESULTS.md), the pager peaked at about 163 MiB of memory.
-Use `--max-bytes` when you only need a preview.
+The pager reads 64 KiB first, builds 64-line checkpoints and continues in bounded slices. It retains
+the bytes read, so memory grows with file size, and the first jump to the end may wait for indexing;
+later jumps reuse saved offsets and lexer state. On the [128 MiB benchmark](bench/RESULTS.md) the
+pager peaked at about 163 MiB of memory. Use `--max-bytes` when you only need a preview.
 
 ## Verify and integrate
 
-Run `scripts/check` with both Blood 0.0.25 and 0.0.22 installed and Python
-3.12 available. The older compiler runs the pure core. The application and
-PTY checks use 0.0.25. An available sibling banger checkout enables twelve
-additional [parser and routing checks](docs/banger-integration.md).
-Set `BANGER_SOURCE` if the clone is elsewhere. The check uses a temporary
-copy and leaves the original checkout alone.
+Run `scripts/check` with both Blood 0.0.25 and 0.0.22 installed and Python 3.12 available. The older
+compiler runs the pure core; the application and PTY checks use 0.0.25. An available sibling banger
+checkout enables twelve additional [parser and routing checks](docs/banger-integration.md) — set
+`BANGER_SOURCE` if the clone is elsewhere. The check uses a temporary copy and leaves the original
+checkout alone.
 
 - [Manual smoke checks](docs/smoke-tests.md)
 - [Blood API notes](docs/blood-apis.md)
@@ -165,5 +156,5 @@ copy and leaves the original checkout alone.
 
 ## License
 
-Behold has no declared project license. The release archive includes
-Blood’s license and third-party notices in `blood-notices/`.
+Behold has no declared project license. The release archive includes Blood's license and third-party
+notices in `blood-notices/`.
